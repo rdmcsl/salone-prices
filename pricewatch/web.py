@@ -36,6 +36,8 @@ def security(response):
     response.headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
     response.headers["Referrer-Policy"]="no-referrer"
     response.headers["X-Content-Type-Options"]="nosniff"
+    if request.path.startswith("/price-watch/api/"):
+        response.headers["Cache-Control"]="no-store"
     if request.path.startswith("/price-watch/portal"):
         response.headers["Cache-Control"]="no-store"
         if request.is_secure:response.headers["Strict-Transport-Security"]="max-age=31536000"
@@ -299,3 +301,4 @@ def pilot_status():
             sources=conn.execute("SELECT code,name,enabled,decision,reviewed_at FROM pricewatch.pilot_source_status ORDER BY name").fetchall()
         return render_template("pilot_status.html",summary=summary,sources=sources)
     except psycopg.Error:abort(503)
+
