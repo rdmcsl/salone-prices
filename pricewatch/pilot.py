@@ -10,6 +10,7 @@ from .catalog import MARKETS,PRODUCTS
 from .model import code
 
 PILOT_MARKETS=tuple(row[0] for row in MARKETS)
+ASSIGNABLE_MARKETS=PILOT_MARKETS+("national",)
 # Proposed initial retail basket. These codes do not imply observed stock or prices.
 PRIORITY_PRODUCTS=("rice-imported-50kg","rice-local-50kg","cassava-kg","onion-kg",
                    "pepper-kg","palm-oil-l","sugar-kg","salt-kg","petrol-l","diesel-l",
@@ -30,7 +31,7 @@ def account(conn,user,roles):
     return user
 
 def assign(conn,user,market,administrator,orientation,consent):
-    if market not in PILOT_MARKETS or not orientation or not consent:
+    if market not in ASSIGNABLE_MARKETS or not orientation or not consent:
         raise ValueError("pilot market, completed orientation and consent required")
     with conn.transaction():
         who=account(conn,user,("reporter","admin"))
@@ -108,8 +109,8 @@ def coverage(conn,asof):
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="cmd",required=True);sub.add_parser("init")
-    a=sub.add_parser("assign");a.add_argument("username");a.add_argument("market",choices=PILOT_MARKETS);a.add_argument("--administrator",required=True);a.add_argument("--orientation-complete",action="store_true");a.add_argument("--consent-confirmed",action="store_true")
-    u=sub.add_parser("unassign");u.add_argument("username");u.add_argument("market",choices=PILOT_MARKETS);u.add_argument("--administrator",required=True)
+    a=sub.add_parser("assign");a.add_argument("username");a.add_argument("market",choices=ASSIGNABLE_MARKETS);a.add_argument("--administrator",required=True);a.add_argument("--orientation-complete",action="store_true");a.add_argument("--consent-confirmed",action="store_true")
+    u=sub.add_parser("unassign");u.add_argument("username");u.add_argument("market",choices=ASSIGNABLE_MARKETS);u.add_argument("--administrator",required=True)
     v=sub.add_parser("source-review");v.add_argument("source");v.add_argument("decision",choices=["approved","rejected","revoked"]);v.add_argument("--reviewer",required=True);v.add_argument("--reason",required=True);v.add_argument("--public-sharing-checked",action="store_true");v.add_argument("--methodology-checked",action="store_true")
     sub.add_parser("status")
     args=p.parse_args(argv)
@@ -127,3 +128,4 @@ def main(argv=None):
     return 0
 
 if __name__=="__main__":raise SystemExit(main())
+
