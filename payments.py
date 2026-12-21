@@ -21,15 +21,16 @@ This lets us identify which subscriber to activate without a database lookup.
 
 import hashlib
 import hmac
-import json
 import logging
+import re
+import os
 from datetime import date, timedelta
 
 from config import (
     ASSOCIATION_FEE_NLE, ORANGE_CLIENT_SECRET,
     ORANGE_CURRENCY, SUBSCRIPTION_FEE_NLE,
 )
-from sheets import update_subscriber_status
+from sheets import set_paid_until
 from sms import format_payment_confirmation_sms, send_sms
 
 logger = logging.getLogger(__name__)
@@ -89,56 +90,21 @@ def handle_orange_webhook(payload: dict, raw_body: bytes, signature: str) -> dic
     Returns:
         {"status": "ok"} or {"status": "error", "reason": "..."}
     """
-    # 1. Verify HMAC signature (prevents fake notifications)
     if not _verify_signature(raw_body, signature):
-        logger.warning("Invalid Orange Money signature – rejecting webhook")
         return {"status": "error", "reason": "invalid_signature"}
-
-    txn_status = payload.get("status", "").upper()
-    order_id   = payload.get("orderId", "")
-    amount     = int(payload.get("amount", 0))
-    currency   = payload.get("currency", "")
-    msisdn     = payload.get("subscriberMsisdn", "")
-
-    logger.info("Orange webhook: order=%s status=%s amount=%s %s from=%s",
-                order_id, txn_status, amount, currency, msisdn)
-
-    if txn_status != "SUCCESS":
-        logger.info("Non-success payment notification – ignoring")
-        return {"status": "ok", "note": "non_success_ignored"}
-
-    # 2. Parse orderId to get phone
-    # Format: SALONE-{phone_without_plus}-{YYYYMMDD}
-    try:
-        parts   = order_id.split("-")
-        phone   = "+" + parts[1]   # e.g. +23276XXXXXXX
-    except (IndexError, ValueError):
-        logger.error("Cannot parse orderId: %s", order_id)
-        return {"status": "error", "reason": "bad_order_id"}
-
-    # 3. Determine subscription duration based on amount paid
-    plan, months = _plan_from_amount(amount)
-    paid_until = (date.today() + timedelta(days=30 * months)).isoformat()
-
-    # 4. Activate subscriber in Google Sheets
-    update_subscriber_status(phone, "active", paid_until)
-
-    # 5. Send confirmation SMS
-    subscriber_name = _get_name(phone)
-    confirm_msg = format_payment_confirmation_sms(subscriber_name, paid_until)
-    send_sms(phone, confirm_msg)
-
-    logger.info("Activated %s until %s (plan=%s)", phone, paid_until, plan)
-    return {"status": "ok"}
+    if not isinstance(payload, dict):
+        return {"status": "error", "reason": "invalid_payload"}
+    # Never activate or acknowledge a payment without a verified merchant
+    # contract, persisted order, transaction ledger and reconciliation.
+    return {"status": "error", "reason": "payments_disabled"}
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _verify_signature(raw_body: bytes, signature: str) -> bool:
     """HMAC-SHA256 verification using ORANGE_CLIENT_SECRET as the key."""
-    if not ORANGE_CLIENT_SECRET:
-        logger.warning("ORANGE_CLIENT_SECRET not set – skipping signature check (dev mode)")
-        return True
+    if not ORANGE_CLIENT_SECRET or not signature:
+        return False
     expected = hmac.new(
         ORANGE_CLIENT_SECRET.encode(),
         raw_body,
@@ -149,7 +115,9 @@ def _verify_signature(raw_body: bytes, signature: str) -> bool:
 
 def _plan_from_amount(amount_nle: int) -> tuple[str, int]:
     """Returns (plan_name, months) based on payment amount."""
-    if amount_nle >= ASSOCIATION_FEE_NLE:
+    if amount_nle < SUBSCRIPTION_FEE_NLE:
+        raise ValueError("payment below minimum")
+    if amount_nle == ASSOCIATION_FEE_NLE:
         return ("association", 1)
     elif amount_nle >= SUBSCRIPTION_FEE_NLE * 12:
         return ("individual_annual", 12)

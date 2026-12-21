@@ -15,7 +15,7 @@ from google.oauth2.service_account import Credentials
 
 logger = logging.getLogger(__name__)
 
-SHEET_ID = "1K7vaC5oT9cujtzpHTal9bBnll85y8sZ-f0f5qnnvlZQ"
+SHEET_ID = __import__("os").environ.get("PRICES_SHEET_ID", "")
 SCOPES   = [
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/drive",
@@ -273,6 +273,8 @@ def update_fuel_prices(petrol: int, diesel: int, kerosene: int) -> bool:
 
 
 if __name__ == "__main__":
+    if __import__("os").environ.get("ALLOW_TEST_SHEET_SETUP") != "true":
+        raise SystemExit("Disabled: use a disposable test sheet and explicit ALLOW_TEST_SHEET_SETUP=true")
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s [%(levelname)s] %(message)s")
     print("Creating cement and fuel tabs in Google Sheet...")

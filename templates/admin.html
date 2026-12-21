@@ -149,7 +149,7 @@
   <!-- API Key -->
   <div class="key-input-row">
     <span class="key-label">Admin key:</span>
-    <input class="key-input" type="password" id="apiKey" placeholder="saloneprices2024" value="saloneprices2024">
+    <input class="key-input" type="password" id="apiKey" placeholder="Enter administrator key" autocomplete="off">
   </div>
 
   <!-- Stats cards -->
@@ -263,7 +263,7 @@
     const box = document.getElementById('previewBox');
     box.textContent = 'Loading...';
     try {
-      const r = await fetch(`/admin/whatsapp-preview?key=${encodeURIComponent(key())}&district=${encodeURIComponent(district)}&plan=${plan}`);
+      const r = await fetch(`/admin/whatsapp-preview?district=${encodeURIComponent(district)}&plan=${encodeURIComponent(plan)}`, {headers: {"X-Admin-Key": key()}});
       const d = await r.json();
       if (d.status === 'ok') {
         previewData = d.messages;
@@ -282,7 +282,7 @@
 
   async function loadStats() {
     try {
-      const r = await fetch(`/admin/subscribers?key=${encodeURIComponent(key())}`);
+      const r = await fetch("/admin/subscribers", {headers: {"X-Admin-Key": key()}});
       const d = await r.json();
       if (d.count !== undefined) {
         document.getElementById('subCount').textContent = d.count;
@@ -290,7 +290,7 @@
     } catch(e) {}
 
     try {
-      const r = await fetch(`/admin/prices?key=${encodeURIComponent(key())}`);
+      const r = await fetch("/admin/prices", {headers: {"X-Admin-Key": key()}});
       const d = await r.json();
       const count = Object.keys(d).filter(k => !k.startsWith('cement_')).length;
       document.getElementById('priceCount').textContent = count;

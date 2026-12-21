@@ -9,7 +9,7 @@ from datetime import date
 import gspread
 from google.oauth2.service_account import Credentials
 
-SHEET_ID = "1K7vaC5oT9cujtzpHTal9bBnll85y8sZ-f0f5qnnvlZQ"
+SHEET_ID = __import__("os").environ.get("PRICES_SHEET_ID", "")
 CREDS_FILE = "google_credentials.json"
 TODAY = date.today().isoformat()
 
@@ -109,4 +109,6 @@ def seed():
     print(f"Sheet: https://docs.google.com/spreadsheets/d/{SHEET_ID}")
 
 if __name__ == "__main__":
+    if __import__("os").environ.get("ALLOW_TEST_SHEET_SETUP") != "true":
+        raise SystemExit("Disabled: use a disposable test sheet and explicit ALLOW_TEST_SHEET_SETUP=true")
     seed()

@@ -28,14 +28,14 @@ Sheet layout expected:
 import json
 import logging
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 import gspread
 from google.oauth2.service_account import Credentials
 
 from config import (
-    CROPS, MARKETS,
+    CROPS, MARKETS, FREE_TRIAL_WEEKS,
     PRICES_SHEET_ID, SUBSCRIBERS_SHEET_ID,
 )
 
@@ -57,7 +57,7 @@ def _get_gspread_client() -> gspread.Client:
       2. GOOGLE_CREDS_PATH env var points to a JSON file     ← local dev
       3. Falls back to 'google_credentials.json' in CWD      ← legacy
     """
-    creds_json_str = os.getenv("GOOGLE_CREDS_JSON", "")
+    creds_json_str = os.getenv("GOOGLE_CREDS_CONTENT") or os.getenv("GOOGLE_CREDS_JSON", "")
 
     if creds_json_str.strip().startswith("{"):
         # Railway / production: env var holds the JSON content directly
@@ -78,16 +78,16 @@ _MARKET_NORM: dict[str, str] = {
     "freetown":           "Western Area",
     "western area":       "Western Area",
     "western":            "Western Area",
-    "western area urban": "Western Area",
-    "western area rural": "Western Area",
+    "western area urban": "Western Area Urban",
+    "western area rural": "Western Area Rural",
     "bo":                 "Bo",
     "kenema":             "Kenema",
     "kono":               "Kono",
     "koidu":              "Kono",
     "kailahun":           "Kailahun",
     "kambia":             "Kambia",
-    "koinadugu":          "Kabala",
-    "kabala":             "Kabala",
+    "koinadugu":          "Koinadugu",
+    "kabala":             "Koinadugu",
     "moyamba":            "Moyamba",
     "bonthe":             "Bonthe",
     "pujehun":            "Pujehun",
@@ -197,21 +197,16 @@ def get_latest_prices() -> dict:
 def _merge_cement_prices(sh: gspread.Spreadsheet, prices: dict) -> None:
     """
     Reads the 'Cement Prices' tab and injects cement keys into prices dict.
-    Falls back silently to hardcoded constants if the tab is missing.
+    Leaves cement prices unavailable if the tab is missing.
     """
     try:
-        from cement_prices import CEMENT_PRICES
-        # Start with hardcoded defaults
-        for k, v in CEMENT_PRICES.items():
-            prices.setdefault(k, v)
-
         ws      = sh.worksheet("Cement Prices")
         records = ws.get_all_records()
 
         imported = {}
         local    = {}
-        imp_whl  = prices.get("cement_imported_wholesale", 175)
-        loc_whl  = prices.get("cement_local_wholesale",    165)
+        imp_whl  = prices.get("cement_imported_wholesale")
+        loc_whl  = prices.get("cement_local_wholesale")
 
         for row in records:
             d = str(row.get("District", "")).strip()
@@ -222,7 +217,7 @@ def _merge_cement_prices(sh: gspread.Spreadsheet, prices: dict) -> None:
                 local[d]    = int(row["Local 32.5R Retail (NLe)"])
                 imp_whl     = int(row.get("Imported Wholesale (NLe)", imp_whl))
                 loc_whl     = int(row.get("Local Wholesale (NLe)",    loc_whl))
-            except (ValueError, KeyError):
+            except (ValueError, KeyError, TypeError):
                 pass
 
         if imported:
@@ -232,7 +227,7 @@ def _merge_cement_prices(sh: gspread.Spreadsheet, prices: dict) -> None:
             prices["cement_local_wholesale"]    = loc_whl
 
     except Exception as exc:
-        logger.warning("Cement Prices tab unavailable (%s) – using constants", exc)
+        logger.warning("Cement Prices tab unavailable")
 
 
 def get_best_market(crop_key: str) -> Optional[dict]:
@@ -272,11 +267,19 @@ def get_active_subscribers() -> list[dict]:
             # Ensure E.164 format — prefix + if missing
             if not phone.startswith("+"):
                 phone = "+" + phone
+            try:
+                cutoff = (date.fromisoformat(str(r.get("joined_date", ""))) + timedelta(weeks=FREE_TRIAL_WEEKS)
+                          if str(r.get("status", "")).lower() == "trial"
+                          else date.fromisoformat(str(r.get("paid_until", ""))))
+                if cutoff < date.today():
+                    continue
+            except ValueError:
+                continue
             r["phone"] = phone
             active.append(r)
         return active
     except Exception as exc:
-        logger.error("get_active_subscribers failed: %s", exc)
+        logger.error("get_active_subscribers failed")
         return []
 
 
@@ -286,7 +289,7 @@ def get_all_subscribers() -> list[dict]:
         ws = _open_subscribers_sheet()
         return ws.get_all_records()
     except Exception as exc:
-        logger.error("get_all_subscribers failed: %s", exc)
+        logger.error("get_all_subscribers failed")
         return []
 
 
@@ -301,6 +304,8 @@ def add_subscriber(
     """Appends a new subscriber row. Returns True on success."""
     try:
         ws = _open_subscribers_sheet()
+        if any(str(row.get("phone", "")).strip().lstrip("+") == phone.lstrip("+") for row in ws.get_all_records()):
+            return False
         ws.append_row([
             phone,
             name,
@@ -312,10 +317,10 @@ def add_subscriber(
             "",          # paid_until blank until payment confirmed
             categories,
         ])
-        logger.info("Added subscriber %s (%s)", phone, name)
+        logger.info("Subscriber added")
         return True
     except Exception as exc:
-        logger.error("add_subscriber failed: %s", exc)
+        logger.error("add_subscriber failed")
         return False
 
 
@@ -326,16 +331,16 @@ def update_subscriber_status(phone: str, status: str) -> bool:
         records = ws.get_all_records()
 
         for i, row in enumerate(records, start=2):   # row 1 is header
-            if str(row.get("phone", "")).strip() == phone.strip():
+            if str(row.get("phone", "")).strip().lstrip("+") == phone.strip().lstrip("+"):
                 # Column F (index 6) = status
                 ws.update_cell(i, 6, status)
-                logger.info("Updated %s → status=%s", phone, status)
+                logger.info("Subscriber status updated")
                 return True
 
-        logger.warning("update_subscriber_status: %s not found", phone)
+        logger.warning("Subscriber not found")
         return False
     except Exception as exc:
-        logger.error("update_subscriber_status failed: %s", exc)
+        logger.error("update_subscriber_status failed")
         return False
 
 
@@ -346,19 +351,26 @@ def set_paid_until(phone: str, paid_until: str) -> bool:
         records = ws.get_all_records()
 
         for i, row in enumerate(records, start=2):
-            if str(row.get("phone", "")).strip() == phone.strip():
+            if str(row.get("phone", "")).strip().lstrip("+") == phone.strip().lstrip("+"):
                 ws.update_cell(i, 8, paid_until)   # Column H
                 ws.update_cell(i, 6, "active")     # Column F = status
-                logger.info("Set paid_until=%s for %s", paid_until, phone)
+                logger.info("Subscription expiry updated")
                 return True
 
-        logger.warning("set_paid_until: %s not found", phone)
+        logger.warning("Subscriber not found")
         return False
     except Exception as exc:
-        logger.error("set_paid_until failed: %s", exc)
+        logger.error("set_paid_until failed")
         return False
 
 
 def unsubscribe(phone: str) -> bool:
     """Marks a subscriber as suspended (soft delete)."""
     return update_subscriber_status(phone, "suspended")
+
+
+# Compatibility name used by collectors.
+_get_client = _get_gspread_client
+
+def remove_subscriber(phone: str) -> bool:
+    return unsubscribe(phone)

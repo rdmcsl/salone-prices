@@ -26,8 +26,8 @@ ORANGE_CURRENCY      = "SLE"  # new Leone
 # Google credentials can be a file path OR raw JSON string in env var
 GOOGLE_CREDS_JSON    = os.getenv("GOOGLE_CREDS_JSON", "google_credentials.json")
 GOOGLE_CREDS_CONTENT = os.getenv("GOOGLE_CREDS_CONTENT", "")  # raw JSON string
-PRICES_SHEET_ID      = os.getenv("PRICES_SHEET_ID", "1K7vaC5oT9cujtzpHTal9bBnll85y8sZ-f0f5qnnvlZQ")
-SUBSCRIBERS_SHEET_ID = os.getenv("SUBSCRIBERS_SHEET_ID", "1K7vaC5oT9cujtzpHTal9bBnll85y8sZ-f0f5qnnvlZQ")
+PRICES_SHEET_ID      = os.getenv("PRICES_SHEET_ID", "")
+SUBSCRIBERS_SHEET_ID = os.getenv("SUBSCRIBERS_SHEET_ID", "")
 
 # ── Twilio (for sending SMS globally during testing) ─────────────────────────
 TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
@@ -35,8 +35,8 @@ TWILIO_AUTH_TOKEN  = os.getenv("TWILIO_AUTH_TOKEN",  "")
 TWILIO_FROM_NUMBER = os.getenv("TWILIO_FROM_NUMBER", "")
 
 # ── App settings ─────────────────────────────────────────────────────────────
-SUBSCRIPTION_FEE_NLE = 5_000        # NLE per month per individual farmer
-ASSOCIATION_FEE_NLE  = 500_000      # NLE per month per farmers' association (500 members)
+SUBSCRIPTION_FEE_NLE = 5        # NLE per month per individual farmer
+ASSOCIATION_FEE_NLE  = 500      # NLE per month per farmers' association (500 members)
 FREE_TRIAL_WEEKS     = 4            # weeks before payment is required
 SMS_SEND_HOUR        = 7            # 07:00 Freetown time (UTC+0)
 LOG_DIR              = "logs"
