@@ -6,7 +6,7 @@ from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict,make_conninfo
 from psycopg.rows import dict_row
 import pytest
-from pricewatch import store,portal_accounts,pilot,staging,smoke
+from pricewatch import store,portal_accounts,pilot,staging,smoke,phase5_init,phase5_review
 
 def test_templates_match_catalogue():
     root=Path(__file__).resolve().parents[1]/"docs/pilot"
@@ -51,6 +51,8 @@ def db(monkeypatch):
     with psycopg.connect(dsn,row_factory=dict_row,autocommit=True) as conn:
         conn.execute("DROP SCHEMA IF EXISTS pricewatch CASCADE")
         store.bootstrap(conn);portal_accounts.migrate(conn);pilot.migrate(conn);pilot.migrate(conn)
+        monkeypatch.setattr(phase5_init,"STAGE_DATABASE","pricewatch_test")
+        phase5_init.migrate(conn);phase5_init.migrate(conn)
         for user,role in [("reporter01","reporter"),("reviewer01","reviewer"),("admin01","admin")]:
             portal_accounts.create(conn,user,"test-only-long-password",role)
         store.add_source(conn,"institution","Synthetic test institution","example.org")
@@ -166,3 +168,26 @@ def test_staging_role_readiness_and_isolation(db,monkeypatch):
     finally:
         for role in (operator,public):
             execute("DROP OWNED BY {}",role);execute("DROP ROLE {}",role)
+
+
+def test_phase5_national_scope_and_pending_projection(db):
+    pilot.assign(db,"reporter01","national","admin01",True,True)
+    pilot.verify_source(db,"institution","reviewer01","approved","checked",True,True)
+    candidate=raw(market="national",ptype="official")
+    candidate.update(product_code="petrol-l",unit="litre")
+    with pytest.raises(ValueError):
+        store.ingest(db,[dict(candidate,price_type="retail")],"reporter01",date.today())
+    assert store.ingest(db,[candidate,candidate],"reporter01",date.today())=={"inserted_pending":1,"duplicates_skipped":1}
+    assert db.execute("SELECT count(*) AS n FROM pricewatch.public_quotes").fetchone()["n"]==0
+    obs=store.pending(db)[0]["id"]
+    with pytest.raises(ValueError):
+        phase5_review.approve(db,[candidate],"reviewer01","checked",True,False,date.today())
+    with pytest.raises(ValueError):
+        phase5_review.approve(db,[candidate],"reporter01","checked",True,True,date.today())
+    assert phase5_review.approve(db,[candidate],"reviewer01","checked",True,True,date.today())==1
+    assert phase5_review.approve(db,[candidate],"reviewer01","checked",True,True,date.today())==0
+    snapshot=store.snapshot(db,date.today())
+    assert snapshot["current"][0]["market_code"]=="national"
+    assert snapshot["current"][0]["price_type"]=="official"
+    assert len(pilot.coverage(db,date.today())["markets"])==5
+    smoke.validate_snapshot(snapshot)
