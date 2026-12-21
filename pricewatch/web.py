@@ -9,7 +9,7 @@ from flask import (Blueprint, current_app, request, session, g, render_template,
                    url_for, abort, flash, jsonify, make_response, Response)
 from werkzeug.security import check_password_hash,generate_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
-from . import store,portal_accounts
+from . import store,portal_accounts,pilot
 from .model import report,code
 from .catalog import DISTRICTS, MARKETS
 
@@ -54,7 +54,7 @@ def csrf():
 
 @bp.context_processor
 def context():
-    return {"csrf_token":csrf, "portal_user":getattr(g,"portal_user",None)}
+    return {"csrf_token":csrf, "portal_user":getattr(g,"portal_user",None),"pilot_mode":pilot.enabled()}
 
 def require_csrf():
     expected=session.get("csrf",""); supplied=request.form.get("csrf_token","")
@@ -188,9 +188,13 @@ def portal():
     except psycopg.Error:abort(503)
 
 def catalog(conn):
-    return {"products":conn.execute("SELECT code,name,unit,category FROM pricewatch.products ORDER BY category,name,unit").fetchall(),
+    options={"products":conn.execute("SELECT code,name,unit,category FROM pricewatch.products ORDER BY category,name,unit").fetchall(),
             "markets":conn.execute("SELECT code,name FROM pricewatch.markets ORDER BY name").fetchall(),
             "sources":conn.execute("SELECT code,name,host FROM pricewatch.sources WHERE enabled ORDER BY name").fetchall()}
+    if pilot.enabled():
+        options["markets"]=[m for m in options["markets"] if pilot.assigned(conn,g.portal_user["username"],m["code"])]
+        options["sources"]=[s for s in options["sources"] if pilot.eligible_source(conn,s["code"])]
+    return options
 
 @bp.route("/portal/submit",methods=["GET","POST"])
 @role_required("reporter","admin")
@@ -210,7 +214,7 @@ def submit():
                 return redirect(url_for("watch.portal"))
         return render_template("submit.html",**options,form=form,today=date.today().isoformat())
     except (ValueError,psycopg.IntegrityError):
-        return render_template("submit.html",**options,form=form,today=date.today().isoformat(),error="Observation not saved. Check the source domain, date, product, amount, correction reference and confirmation."),400
+        return render_template("submit.html",**options,form=form,today=date.today().isoformat(),error="Observation not saved. Check the source verification, market assignment, evidence, date, product, amount, correction reference and confirmation."),400
     except psycopg.Error:abort(503)
 
 @bp.get("/portal/review")
@@ -283,3 +287,15 @@ def source_status(source_code):
         flash("Source status not changed.","error")
     except psycopg.Error:abort(503)
     return redirect(url_for("watch.administration"))
+
+
+@bp.get("/portal/pilot")
+@role_required("reviewer","admin")
+def pilot_status():
+    if not pilot.enabled():abort(404)
+    try:
+        with store.connect() as conn:
+            summary=pilot.coverage(conn,date.today())
+            sources=conn.execute("SELECT code,name,enabled,decision,reviewed_at FROM pricewatch.pilot_source_status ORDER BY name").fetchall()
+        return render_template("pilot_status.html",summary=summary,sources=sources)
+    except psycopg.Error:abort(503)

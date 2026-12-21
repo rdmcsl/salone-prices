@@ -1,0 +1,24 @@
+name: Phase 4 staging image
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  staging-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f Dockerfile.staging -t pricewatch-staging:ci .
+      - name: Verify fail-closed staging container
+        run: |
+          docker run -d --name pricewatch-staging -p 127.0.0.1:8080:8080 pricewatch-staging:ci
+          trap 'docker logs pricewatch-staging; docker rm -f pricewatch-staging' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/live; then break; fi
+            sleep 1
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/live)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/ready)" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/price-watch/)" = 503
