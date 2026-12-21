@@ -66,6 +66,8 @@ def validate(row, asof):
                   original_currency=currency, price_sle=normalized, price_type=typ,
                   source_code=code(row.get("source_code")), evidence_url=url, host=host,
                   supersedes_id=int(predecessor) if predecessor else None)
+    if result["market_code"] == "national" and typ != "official":
+        raise ValueError("national scope is official only")
     identity = [observed.isoformat(), result["product_code"], result["market_code"], unit,
                 currency, format(original.normalize(), "f"), typ, result["source_code"], url,
                 result["supersedes_id"]]
@@ -107,7 +109,9 @@ def report(rows, asof):
         pct = (change / Decimal(str(previous["price_nle"])) * 100) if previous else None
         current.append(dict(latest, previous_nle=previous["price_nle"] if previous else None,
                             previous_date=previous["date"] if previous else None,
+                            previous_sources=previous["sources"] if previous else [],
                             change_nle=float(change) if change is not None else None,
                             change_pct=float(round(pct, 2)) if pct is not None else None,
                             status="BASELINE" if change is None else "UP" if change > 0 else "DOWN" if change < 0 else "UNCHANGED"))
     return dict(as_of=asof.isoformat(), currency="SLE", current=current, historical=historical, history=history)
+

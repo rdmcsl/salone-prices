@@ -7,12 +7,12 @@ from urllib.parse import urlsplit
 
 def validate_snapshot(data):
     if not isinstance(data,dict) or data.get("currency")!="SLE":raise ValueError("bad currency")
-    allowed={"product_code","commodity","market_code","market","district","unit","category","price_type","date","price_nle","source_count","sources","previous_nle","previous_date","change_nle","change_pct","status"}
+    allowed={"product_code","commodity","market_code","market","district","unit","category","price_type","date","price_nle","source_count","sources","previous_nle","previous_date","previous_sources","change_nle","change_pct","status"}
     if set(data)-{"as_of","currency","current","historical","history"}:raise ValueError("unexpected snapshot fields")
     for key in ("current","historical","history"):
         if not isinstance(data.get(key),list):raise ValueError("missing snapshot series")
         for row in data[key]:
-            if set(row)-allowed or any(set(s)-{"source_name","source_url"} for s in row.get("sources",[])):
+            if set(row)-allowed or any(set(s)-{"source_name","source_url"} for key in ("sources","previous_sources") for s in row.get(key,[])):
                 raise ValueError("private or unexpected fields in public data")
 
 def main(argv=None):
@@ -56,3 +56,4 @@ def main(argv=None):
     return 0
 
 if __name__=="__main__":raise SystemExit(main())
+

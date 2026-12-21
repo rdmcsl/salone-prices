@@ -1,0 +1,12 @@
+{
+  "candidate_rows": 4,
+  "latest_observation": "2026-10-28",
+  "sha256": "7434335fabab38c0d498d985dfd7fcf5f6f4ab4c01f86390a547d9cb8f60dfa7",
+  "effective_date": "2026-10-28",
+  "source": "National Petroleum Regulatory Authority (Sierra Leone)",
+  "dataset": "https://pra.gov.sl/",
+  "resource": "https://pra.gov.sl/",
+  "since": "2026-01-01",
+  "as_of": "2026-12-21",
+  "status": "candidates-only"
+}

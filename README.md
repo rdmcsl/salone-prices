@@ -35,3 +35,11 @@ Run `python app.py` and open `/price-watch/` (the root redirects here). The publ
 ## Phase 4: staging and five-market pilot
 
 See the [staging and pilot operating runbook](docs/phase-4-staging-pilot.md) for the isolated Docker/Railway deployment configuration, migration, reporter onboarding, independent source verification, pilot templates, readiness checks and operational smoke test. The existing production manifest is unchanged; no automatic deployment or live price seeding takes place.
+
+
+## Phase 5: live price intelligence (staging)
+
+See [Phase 5](docs/phase-5-live-price-intelligence.md) for the WFP/HDX and NPRA
+adapters, actual source-dated candidate observations, staging catalogue migration,
+daily collection command, verification workflow and separate read-only Render projection.
+Candidate prices are not approved merely by being included in the repository.

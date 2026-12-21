@@ -1,0 +1,5 @@
+date,product_code,market_code,unit,price,currency,price_type,source_code,source_url,supersedes_id
+2026-10-28,petrol-l,national,litre,40,SLE,official,npra-sl,https://pra.gov.sl/,
+2026-10-28,diesel-l,national,litre,45,SLE,official,npra-sl,https://pra.gov.sl/,
+2026-10-28,kerosene-l,national,litre,44.24,SLE,official,npra-sl,https://pra.gov.sl/,
+2026-10-28,fuel-oil-l,national,litre,33.59,SLE,official,npra-sl,https://pra.gov.sl/,

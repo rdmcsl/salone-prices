@@ -24,6 +24,7 @@ PRODUCTS = (
     ("tomato-kg", "Tomato", "Food", "kg"),
     ("groundnut-kg", "Groundnut", "Food", "kg"),
     ("palm-oil-l", "Palm oil", "Food", "litre"),
+    ("vegetable-oil-l", "Vegetable oil", "Food", "litre"),
     ("cooking-oil-l", "Cooking oil", "Food", "litre"),
     ("sugar-kg", "Sugar", "Food", "kg"),
     ("salt-kg", "Salt", "Food", "kg"),
@@ -32,7 +33,9 @@ PRODUCTS = (
     ("sweet-potato-kg", "Sweet potato", "Food", "kg"),
     ("petrol-l", "Petrol", "Fuel", "litre"),
     ("diesel-l", "Diesel", "Fuel", "litre"),
+    ("fuel-oil-l", "Fuel oil", "Fuel", "litre"),
     ("kerosene-l", "Kerosene", "Fuel", "litre"),
     ("cement-imported-425r-50kg", "Imported cement 42.5R", "Construction", "50 kg bag"),
     ("cement-local-325r-50kg", "Local cement 32.5R", "Construction", "50 kg bag"),
 )
+

@@ -9,6 +9,10 @@ QUERIES = (
     "Sierra Leone petroleum regulator official petrol diesel kerosene prices SLE",
     "Sierra Leone Bo Freetown Kenema Makeni Koidu market food prices WFP FAO",
     "Sierra Leone Ministry of Trade cement price public notice",
+    "site:moti.gov.sl Sierra Leone price notice rice cement",
+    "Sierra Leone local newspaper Bo Kenema Makeni Koidu retail market price NLe",
+    "Sierra Leone Statistics Sierra Leone food market price bulletin",
+    "Sierra Leone FAO WFP monthly market food prices Sierra Leone",
 )
 def discover(asof):
     key = os.environ.get("TAVILY_API_KEY")
@@ -35,3 +39,4 @@ def discover(asof):
         except Exception:
             errors += 1
     return list(found.items()), errors
+
