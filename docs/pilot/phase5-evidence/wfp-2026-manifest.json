@@ -1,0 +1,18 @@
+{
+  "input_rows": 23104,
+  "outside_window": 20287,
+  "unmapped": 2619,
+  "non_actual": 0,
+  "invalid": 0,
+  "duplicates": 0,
+  "conflict_series": 0,
+  "candidate_rows": 198,
+  "latest_observation": "2026-09-15",
+  "sha256": "8a46f9545263f1d0faaec13c717bd5b736e75efe067a93805ea866d88a6f4d61",
+  "source": "World Food Programme via HDX (CC BY-IGO)",
+  "dataset": "https://data.humdata.org/dataset/wfp-food-prices-for-sierra-leone",
+  "resource": "https://data.humdata.org/dataset/93388727-fdb4-4eb7-8775-9b5b30ae78fa/resource/9249a9f4-6e27-4d52-8603-df302ef862eb/download/wfp_food_prices_sle.csv",
+  "since": "2026-01-01",
+  "as_of": "2026-12-21",
+  "status": "candidates-only"
+}
