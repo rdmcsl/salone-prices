@@ -27,3 +27,7 @@ Railway starts only the web service. A scheduler, if approved after verification
 The [Phase 2 operator runbook](docs/phase-2-pricewatch.md) describes PostgreSQL initialization, source registration, imports, independent reviews, corrections, private research leads and verified-only exports. The integrated static dashboard is in `docs/price-watch/`; it starts empty and can be previewed with `python -m http.server 8000 --directory docs/price-watch`.
 
 No real prices, credentials or production database are provisioned by this branch.
+
+## Phase 3: public website and enrolled operator portal
+
+Run `python app.py` and open `/price-watch/` (the root redirects here). The public dashboard works with the empty or manually published snapshot by default. Enable the separate read-only approved-quotes projection only after configuring and reviewing a private database. For accounts, role permissions, migration and secure HTTPS staging, see the [Phase 3 runbook](docs/phase-3-portal.md). Legacy signup and messaging/payment routes remain gated as in Phase 1.
