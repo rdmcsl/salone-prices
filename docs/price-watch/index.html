@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Salone Price Watch</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#14332e;background:#f1f5f0}*{box-sizing:border-box}body{margin:0}header{background:#073d32;color:white;padding:2rem max(5vw,1rem)}header h1{margin:.25rem 0;font-size:clamp(2rem,5vw,3.5rem)}header p{color:#d0e9db;margin:.4rem 0}main{max-width:1250px;margin:auto;padding:2rem 1rem}.flag{height:6px;background:linear-gradient(90deg,#1eb35b 33.3%,#fff 33.3%,#fff 66.6%,#328ce3 66.6%)}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}.stat,.panel{background:#fff;border:1px solid #dce4dd;border-radius:12px;padding:1rem}.stat strong{display:block;font-size:2rem}.stat small{color:#54675d}.panel{margin-top:20px}h2{margin:.1rem 0 1rem}select,input{padding:.65rem;border:1px solid #b8c7bd;border-radius:7px;background:white;font:inherit;max-width:100%}.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:1rem}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left;font-size:.92rem}th,td{padding:.8rem .7rem;border-bottom:1px solid #e1e8e3}th{background:#eef5ef}.up{color:#ad2525;font-weight:700}.down{color:#11703c;font-weight:700}.unchanged{color:#53655d}a{color:#146b51}#notice{padding:.8rem 0;color:#58675d}.empty{padding:2rem 0;color:#66776e}footer{color:#57675f;padding:1rem 0;font-size:.9rem}
+</style></head><body>
+<div class="flag"></div><header><p>SIERRA LEONE · 2027</p><h1>Salone Price Watch</h1><p>Know the price. Track the change. Shop smarter.</p></header>
+<main>
+<div id="notice" role="status">Loading verified prices…</div>
+<section class="stats" id="stats" aria-label="Price summary"></section>
+<section class="panel"><h2>Verified prices in snapshot window</h2>
+<p>Latest observation day in the seven days ending on the snapshot date. Median of approved source quotes for that day; compares with the latest day in the preceding seven days.</p>
+<div class="filters"><input id="q" placeholder="Search commodity" aria-label="Search commodity"><select id="market" aria-label="Market"><option value="">All markets</option></select><select id="type" aria-label="Price type"><option value="">All price types</option><option>retail</option><option>wholesale</option><option>official</option></select></div>
+<div style="overflow-x:auto"><table><thead><tr><th>Commodity</th><th>Market</th><th>Unit</th><th>Type</th><th>Price (NLe)</th><th>Previous</th><th>Change</th><th>Observed</th><th>Evidence</th></tr></thead><tbody id="current"></tbody></table></div></section>
+<section class="panel"><h2>Historical observations</h2><p>All approved daily series, including those outside the current snapshot window. Older prices are not live quotes.</p><div style="overflow-x:auto"><table><thead><tr><th>Observed</th><th>Commodity</th><th>Market</th><th>Unit</th><th>Type</th><th>Price (NLe)</th><th>Evidence</th></tr></thead><tbody id="history"></tbody></table></div></section>
+<p>Currency: SLE (new Leone, NLe). Missing data means no approved comparable observation; it does not mean zero. Only verified records are shown.</p>
+</main><script>
+const id=x=>document.getElementById(x);
+let data={current:[],history:[]};
+const money=n=>n==null?'—':'NLe '+Number(n).toLocaleString('en',{minimumFractionDigits:2,maximumFractionDigits:6});
+function cell(tr,value){const td=tr.insertCell();td.textContent=value;return td}
+function evidence(tr,r){const td=tr.insertCell();for(const s of r.sources||[]){if(!/^https:\/\//.test(s.source_url))continue;const a=document.createElement('a');a.href=s.source_url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=s.source_name;const div=document.createElement('div');div.append(a);td.append(div)}}
+function empty(tbody,cols){const tr=tbody.insertRow();const td=cell(tr,'No verified observations match.');td.colSpan=cols}
+function render(){const q=id('q').value.toLowerCase(),m=id('market').value,t=id('type').value;
+ const match=r=>(!q||r.commodity.toLowerCase().includes(q))&&(!m||r.market_code===m)&&(!t||r.price_type===t);
+ const cur=id('current'),hist=id('history');cur.replaceChildren();hist.replaceChildren();
+ for(const r of data.current.filter(match)){const tr=cur.insertRow();for(const v of [r.commodity,r.market,r.unit,r.price_type,money(r.price_nle),r.previous_nle==null?'—':money(r.previous_nle)+' ('+r.previous_date+')',r.change_pct==null?'Baseline':r.change_pct+'%',r.date])cell(tr,v);evidence(tr,r)}
+ for(const r of data.history.filter(match).sort((a,b)=>b.date.localeCompare(a.date))){const tr=hist.insertRow();for(const v of [r.date,r.commodity,r.market,r.unit,r.price_type,money(r.price_nle)])cell(tr,v);evidence(tr,r)}
+ if(!cur.rows.length)empty(cur,9);if(!hist.rows.length)empty(hist,7);
+}
+function start(d){data=d;const dates=d.as_of?'Snapshot as of '+d.as_of:'No verified snapshot has been published';id('notice').textContent=dates+' · '+d.current.length+' verified series in snapshot window';
+ for(const [label,val] of [['Current series',d.current.length],['Increased',d.current.filter(r=>r.status==='UP').length],['Decreased',d.current.filter(r=>r.status==='DOWN').length],['Historical daily series',d.history.length]]){const box=document.createElement('div');box.className='stat';const strong=document.createElement('strong');strong.textContent=val;const text=document.createElement('span');text.textContent=label;box.append(strong,text);id('stats').append(box)}
+ const markets=new Map(d.history.map(r=>[r.market_code,r.market]));for(const [code,name] of markets){const opt=document.createElement('option');opt.value=code;opt.textContent=name;id('market').append(opt)}render();
+}
+for(const x of ['q','market','type'])id(x).addEventListener('input',render);
+fetch('prices.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(start).catch(()=>id('notice').textContent='Price snapshot unavailable. No values can be displayed.');
+</script></body></html>

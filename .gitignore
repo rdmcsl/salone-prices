@@ -11,3 +11,8 @@ google_credentials.json
 .pytest_cache/
 .env.*
 !.env.example
+
+# Never commit private research, imports, exports or DB dumps
+private-data/
+*.dump
+*.sql.gz

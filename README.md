@@ -21,3 +21,9 @@ python app.py
 Open `http://localhost:5000/health` for the liveness endpoint. Set distinct strong random `ADMIN_API_KEY` and `CALLBACK_API_KEY` in the environment for local staging. Access admin APIs via the `X-Admin-Key` header. No real API credentials are required to run tests. Do not add secrets or personal records to Git.
 
 Railway starts only the web service. A scheduler, if approved after verification, must be a single separate worker running `python scheduler.py`. Do not enable either service for production until the checklist is satisfied.
+
+## Phase 2: verified price observations
+
+The [Phase 2 operator runbook](docs/phase-2-pricewatch.md) describes PostgreSQL initialization, source registration, imports, independent reviews, corrections, private research leads and verified-only exports. The integrated static dashboard is in `docs/price-watch/`; it starts empty and can be previewed with `python -m http.server 8000 --directory docs/price-watch`.
+
+No real prices, credentials or production database are provisioned by this branch.
