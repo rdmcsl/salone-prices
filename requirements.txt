@@ -23,3 +23,6 @@ requests==2.31.0          # for any direct HTTP calls
 # Testing
 pytest==8.2.0
 twilio==9.0.5
+
+# Private PostgreSQL verified price pipeline
+psycopg[binary]==3.2.13
