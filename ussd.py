@@ -23,6 +23,7 @@ See app.py for the web server integration.
 """
 
 import logging
+import re
 from typing import Optional
 
 from config import CROPS, DISTRICTS, FREE_TRIAL_WEEKS
@@ -55,7 +56,8 @@ def handle_ussd(
     parts = text.split("*") if text else []
     depth = len(parts)
 
-    logger.debug("USSD session=%s phone=%s text=%r depth=%d", session_id, phone, text, depth)
+    if not re.fullmatch(r"\+232\d{8}", phone):
+        return "END Invalid Sierra Leone number."
 
     # ── Root menu ─────────────────────────────────────────────────────────────
     if text == "":
@@ -128,7 +130,7 @@ def _subscribe_flow(session_id: str, phone: str, parts: list[str]) -> str:
             chosen_crops.append(crop_keys[i])
 
     # Allow selection of up to 3 crops before proceeding
-    if depth < 6 and len(chosen_crops) < 3:
+    if depth < 6 and len(chosen_crops) < 3 and parts[-1] != "0":
         remaining = 3 - len(chosen_crops)
         already = ", ".join(CROPS[c]["name"] for c in chosen_crops)
         return (
@@ -148,7 +150,7 @@ def _subscribe_flow(session_id: str, phone: str, parts: list[str]) -> str:
 
     # Final confirmation + payment prompt
     crop_names = ", ".join(CROPS[c]["name"] for c in chosen_crops)
-    fee_display = "NLE 5,000/month"
+    fee_display = "Paid plans not yet enabled"
 
     # Register subscriber (graceful fallback if Google Sheets not configured yet)
     try:
@@ -160,13 +162,10 @@ def _subscribe_flow(session_id: str, phone: str, parts: list[str]) -> str:
             plan="individual",
         )
         if not success:
-            return "END You are already subscribed. Dial *384*4321# to manage."
-    except Exception as e:
-        logger.warning("Sheets not configured, saving locally: %s", e)
-        import os
-        os.makedirs("logs", exist_ok=True)
-        with open("logs/subscribers_pending.txt", "a") as f:
-            f.write(f"{phone},{name},{district},{','.join(chosen_crops)}\n")
+            return "END Registration unavailable or already subscribed. Please try again."
+    except Exception:
+        logger.warning("Registration storage unavailable")
+        return "END Registration failed. Please try again."
 
     # Send welcome SMS (graceful fallback if not configured)
     try:
@@ -198,7 +197,8 @@ def _unsubscribe_flow(phone: str, parts: list[str]) -> str:
 
     confirm = parts[1].strip()
     if confirm == "1":
-        remove_subscriber(phone)
+        if not remove_subscriber(phone):
+            return "END Unsubscribe could not be saved. Please try again."
         send_sms(phone, "You have been unsubscribed from SaloneMarket. Dial *384*4321# to re-subscribe anytime.")
         return "END You have been unsubscribed. We're sorry to see you go!"
     else:
@@ -227,7 +227,7 @@ def _change_crops_flow(phone: str, parts: list[str]) -> str:
         if 0 <= i < len(crop_keys) and len(chosen_crops) < 3:
             chosen_crops.append(crop_keys[i])
 
-    if depth < 4 and len(chosen_crops) < 3:
+    if depth < 4 and len(chosen_crops) < 3 and parts[-1] != "0":
         already = ", ".join(CROPS[c]["name"] for c in chosen_crops)
         return (
             f"CON Selected: {already if already else 'none'}\n"
@@ -243,18 +243,11 @@ def _change_crops_flow(phone: str, parts: list[str]) -> str:
         return "END No crops selected. Your previous crops are unchanged."
 
     # Update in Google Sheets
-    from sheets import get_all_subscribers
-    import gspread
-    from config import GOOGLE_CREDS_JSON, SUBSCRIBERS_SHEET_ID
-    from google.oauth2.service_account import Credentials
-
-    creds = Credentials.from_service_account_file(
-        GOOGLE_CREDS_JSON,
-        scopes=["https://www.googleapis.com/auth/spreadsheets"],
-    )
-    client = gspread.authorize(creds)
-    sheet = client.open_by_key(SUBSCRIBERS_SHEET_ID)
-    ws = sheet.worksheet("Subscribers")
+    from sheets import _open_subscribers_sheet
+    try:
+        ws = _open_subscribers_sheet()
+    except Exception:
+        return "END Unable to update crops. Please try again."
     phones = ws.col_values(1)
     try:
         row_idx = phones.index(phone) + 1

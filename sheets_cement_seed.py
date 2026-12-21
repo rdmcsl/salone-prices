@@ -56,7 +56,7 @@ from cement_prices import (
     CEMENT_LOCAL_WHOLESALE,
 )
 
-SHEET_ID   = os.getenv("PRICES_SHEET_ID", "1K7vaC5oT9cujtzpHTal9bBnll85y8sZ-f0f5qnnvlZQ")
+SHEET_ID   = os.getenv("PRICES_SHEET_ID", "")
 TAB_NAME   = "Cement Prices"
 SOURCE_STR = f"Ministry of Trade & Industry Public Notice · updated {date.today().isoformat()}"
 
@@ -157,5 +157,7 @@ def load_cement_prices_from_sheet() -> dict:
 
 # ── CLI entry point ───────────────────────────────────────────────────────────
 if __name__ == "__main__":
+    if __import__("os").environ.get("ALLOW_TEST_SHEET_SETUP") != "true":
+        raise SystemExit("Disabled: use a disposable test sheet and explicit ALLOW_TEST_SHEET_SETUP=true")
     dry = "--dry-run" in sys.argv
     seed_cement_prices(dry_run=dry)

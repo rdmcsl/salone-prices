@@ -354,7 +354,7 @@ input:focus,select:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(26,
         </div>
         <div class="field">
           <label>WhatsApp number (with country code)</label>
-          <input type="tel" id="phone" placeholder="+23276123456 or +1 919 234 5678" required>
+          <input type="tel" id="phone" placeholder="International phone number" required>
         </div>
         <div class="field">
           <label>Your location</label>
@@ -473,7 +473,7 @@ input:focus,select:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(26,
         <p>Welcome to SaloneMarket!<br><br>
         Your first price alert arrives next Monday at 7am Sierra Leone time.<br><br>
         Save our WhatsApp for instant prices anytime:<br>
-        <strong>+1 919 923 4764</strong></p>
+        <strong>the approved support channel</strong></p>
       </div>
     </div>
   </div>
@@ -495,10 +495,7 @@ input:focus,select:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(26,
     <div>
       <div class="contact-links">
         <h4>Contact Us</h4>
-        <div class="contact-item"><div class="contact-icon">📞</div><div class="contact-text">+1 919 923 4764<br>+232 88 201 192</div></div>
-        <div class="contact-item"><div class="contact-icon">✉️</div><div class="contact-text"><a href="mailto:rdmcdata@gmail.com">rdmcdata@gmail.com</a><br><a href="mailto:ediepauvandy@gmail.com">ediepauvandy@gmail.com</a></div></div>
         <div class="contact-item"><div class="contact-icon">🌐</div><div class="contact-text"><a href="https://www.rdmconsultancy.com" target="_blank">www.rdmconsultancy.com</a></div></div>
-        <div class="contact-item"><div class="contact-icon">💬</div><div class="contact-text">WhatsApp: <a href="https://wa.me/19199234764">+1 919 923 4764</a></div></div>
       </div>
     </div>
   </div>
@@ -600,11 +597,16 @@ async function handleSubmit(e) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, phone, location, crops })
     });
+    if (!res.ok) {
+      const data = await res.json();
+      throw new Error(data.reason || 'Registration unavailable');
+    }
     document.getElementById('form-content').style.display = 'none';
     document.getElementById('success-msg').style.display = 'block';
   } catch(err) {
-    document.getElementById('form-content').style.display = 'none';
-    document.getElementById('success-msg').style.display = 'block';
+    alert(err.message || 'Registration failed. Please try again.');
+    btn.disabled = false;
+    btn.textContent = 'Sign up';
   }
 }
 

@@ -110,4 +110,6 @@ def setup_sheets():
 
 
 if __name__ == "__main__":
+    if __import__("os").environ.get("ALLOW_TEST_SHEET_SETUP") != "true":
+        raise SystemExit("Disabled: use a disposable test sheet and explicit ALLOW_TEST_SHEET_SETUP=true")
     setup_sheets()

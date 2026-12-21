@@ -60,7 +60,7 @@ WFP_MARKET_MAP = {
     "Kenema":    "kenema",
     "Makeni":    "makeni",
     "Koidu":     "koidu",
-    "Kailahun":  "kenema",   # map to nearest
+    "Kailahun":  "kailahun",
 }
 
 # HDX direct CSV download URL for Sierra Leone
@@ -180,7 +180,10 @@ def _parse_wfp_csv(csv_text: str) -> dict:
             continue
 
         # Convert to NLE if price is in USD or old Leones
-        price_nle = _convert_to_nle(price, currency)
+        try:
+            price_nle = _convert_to_nle(price, currency)
+        except ValueError:
+            continue
 
         # Keep only the most recent price per (crop, market)
         key = (crop_key, market_key)
@@ -234,71 +237,9 @@ def _parse_hdx_records(records: list) -> dict:
 # ── Write to Google Sheet ─────────────────────────────────────────────────────
 
 def update_sheet_with_wfp_prices(prices: dict) -> bool:
-    """
-    Writes WFP-fetched prices into the "Prices" tab of the Google Sheet.
-    Preserves any manual entries for commodities WFP doesn't cover (eggs, chicken etc.)
-
-    Returns True on success.
-    """
-    if not prices or "_meta" not in prices:
-        logger.warning("No prices to write")
-        return False
-
-    try:
-        from sheets import _get_client
-        from config import PRICES_SHEET_ID, CROPS
-        import gspread
-
-        client = _get_client()
-        sheet  = client.open_by_key(PRICES_SHEET_ID)
-
-        try:
-            ws = sheet.worksheet("Prices")
-        except gspread.WorksheetNotFound:
-            ws = sheet.add_worksheet("Prices", rows=50, cols=8)
-            ws.append_row(["crop", "freetown", "bo", "kenema", "makeni", "koidu", "date", "source"])
-
-        # Read existing rows to preserve manual entries
-        existing = ws.get_all_records()
-        existing_map = {}
-        for i, row in enumerate(existing):
-            crop = str(row.get("crop", "")).lower().strip()
-            if crop:
-                existing_map[crop] = (i + 2, row)  # +2 for 1-indexed + header
-
-        today = date.today().isoformat()
-        meta  = prices.pop("_meta", {})
-
-        for crop_key, market_prices in prices.items():
-            if crop_key not in CROPS:
-                continue
-
-            row_data = [
-                crop_key,
-                market_prices.get("freetown", existing_map.get(crop_key, ({}, {}))[1].get("freetown", "")),
-                market_prices.get("bo",       existing_map.get(crop_key, ({}, {}))[1].get("bo", "")),
-                market_prices.get("kenema",   existing_map.get(crop_key, ({}, {}))[1].get("kenema", "")),
-                market_prices.get("makeni",   existing_map.get(crop_key, ({}, {}))[1].get("makeni", "")),
-                market_prices.get("koidu",    existing_map.get(crop_key, ({}, {}))[1].get("koidu", "")),
-                today,
-                meta.get("source", "WFP"),
-            ]
-
-            if crop_key in existing_map:
-                row_idx = existing_map[crop_key][0]
-                ws.update(f"A{row_idx}:H{row_idx}", [row_data])
-                logger.info("Updated %s row %d", crop_key, row_idx)
-            else:
-                ws.append_row(row_data, value_input_option="USER_ENTERED")
-                logger.info("Added new row for %s", crop_key)
-
-        logger.info("Sheet updated with WFP prices for %d commodities", len(prices))
-        return True
-
-    except Exception as e:
-        logger.error("Failed to update sheet with WFP prices: %s", e)
-        return False
-
+    """Legacy write path suspended until source dates, units and history are preserved."""
+    logger.warning("Legacy price writing disabled; use verified observation pipeline")
+    return False
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -324,14 +265,14 @@ def _convert_to_nle(price: float, currency: str) -> float:
     Exchange rate: ~1 USD ≈ 22,000 NLE (approximate, update monthly)
     """
     currency = (currency or "").upper().strip()
-    if currency in ("NLE", "SLE", ""):
+    if currency in ("NLE", "SLE"):
         return price
     elif currency == "SLL":
         return price / 1000  # convert old Leone to new Leone
     elif currency in ("USD", "US$"):
-        return price * 22000  # approximate USD to NLE
+        raise ValueError("USD requires a dated verified exchange rate")
     else:
-        return price  # return as-is if unknown
+        raise ValueError("Unrecognized currency")
 
 
 # ── Standalone runner ─────────────────────────────────────────────────────────

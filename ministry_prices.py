@@ -120,7 +120,7 @@ def fetch_fuel_prices() -> dict:
         return prices
 
     logger.warning("GPP scraping yielded insufficient data — using cached prices")
-    return _get_cached_fuel_prices()
+    return {}
 
 
 def _parse_gpp_page(html: str, fuel_type: str) -> tuple:
@@ -238,62 +238,9 @@ def get_fuel_prices_for_sheet() -> dict:
 
 
 def update_cement_and_fuel_in_sheet() -> bool:
-    """
-    Master function: writes all cement and fuel prices to Google Sheet.
-    Called by scheduler monthly and via admin panel.
-    """
-    from sheets import _get_client
-    from config import PRICES_SHEET_ID, CROPS
-    import gspread
-
-    try:
-        client = _get_client()
-        sheet  = client.open_by_key(PRICES_SHEET_ID)
-        ws     = sheet.worksheet("Prices")
-        existing = ws.get_all_records()
-        existing_map = {str(r.get("crop","")).lower(): (i+2, r)
-                        for i, r in enumerate(existing)}
-
-        today = date.today().isoformat()
-
-        # Cement prices
-        cement = get_cement_prices_for_sheet()
-        cement_meta = cement.pop("_meta", {})
-
-        # Fuel prices
-        fuel = get_fuel_prices_for_sheet()
-        fuel_meta = fuel.pop("_meta", {})
-
-        all_prices = {**cement, **fuel}
-
-        for crop_key, market_prices in all_prices.items():
-            if crop_key not in CROPS:
-                continue
-            row_data = [
-                crop_key,
-                market_prices.get("freetown", ""),
-                market_prices.get("bo", ""),
-                market_prices.get("kenema", ""),
-                market_prices.get("makeni", ""),
-                market_prices.get("koidu", ""),
-                today,
-                cement_meta.get("source", "Ministry of Trade / NPC"),
-            ]
-            if crop_key in existing_map:
-                row_idx = existing_map[crop_key][0]
-                ws.update(f"A{row_idx}:H{row_idx}", [row_data])
-                logger.info("Updated %s", crop_key)
-            else:
-                ws.append_row(row_data, value_input_option="USER_ENTERED")
-                logger.info("Added %s", crop_key)
-
-        logger.info("Cement and fuel prices written to sheet")
-        return True
-
-    except Exception as e:
-        logger.error("Failed to write cement/fuel prices: %s", e)
-        return False
-
+    """Legacy write path suspended until source dates, units and history are preserved."""
+    logger.warning("Legacy price writing disabled; use verified observation pipeline")
+    return False
 
 # ── Admin: update cement prices from new Ministry notice ─────────────────────
 

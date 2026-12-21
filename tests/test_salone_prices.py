@@ -15,60 +15,6 @@ import unittest
 from datetime import date, timedelta
 from unittest.mock import MagicMock, patch
 
-# ── Minimal stubs so imports work without installed packages ──────────────────
-def _make_stub(name):
-    mod = types.ModuleType(name)
-    sys.modules[name] = mod
-    return mod
-
-for mod_name in ["gspread", "africastalking",
-                 "apscheduler", "apscheduler.schedulers.background",
-                 "apscheduler.triggers.cron"]:
-    if mod_name not in sys.modules:
-        _make_stub(mod_name)
-
-# Stub google hierarchy properly
-for mod_name in ["google", "google.oauth2", "google.oauth2.service_account",
-                 "google.auth", "google.auth.transport"]:
-    if mod_name not in sys.modules:
-        _make_stub(mod_name)
-
-# Credentials stub
-class _FakeCreds:
-    @staticmethod
-    def from_service_account_file(*a, **kw):
-        return _FakeCreds()
-sys.modules["google.oauth2.service_account"].Credentials = _FakeCreds  # type: ignore
-
-# pytz stub
-if "pytz" not in sys.modules:
-    _pytz_mod = _make_stub("pytz")
-else:
-    _pytz_mod = sys.modules["pytz"]
-_pytz_mod.timezone = lambda tz: None  # type: ignore
-
-# gspread stubs
-import gspread as _gspread
-_gspread.Client = object  # type: ignore
-_gspread.authorize = lambda c: None  # type: ignore
-class _FakeWorksheetNotFound(Exception): pass
-_gspread.WorksheetNotFound = _FakeWorksheetNotFound  # type: ignore
-
-# africastalking stubs
-import africastalking as _at
-_at.initialize = lambda u, k: None  # type: ignore
-_at_sms = types.ModuleType("africastalking.SMS")
-_at_sms.send = lambda msg, phones, sender_id=None: {}  # type: ignore
-_at.SMS = _at_sms  # type: ignore
-
-# dotenv stub
-if "dotenv" not in sys.modules:
-    _dotenv_mod = _make_stub("dotenv")
-else:
-    _dotenv_mod = sys.modules["dotenv"]
-_dotenv_mod.load_dotenv = lambda: None  # type: ignore
-
-
 # ── Now we can import our modules ─────────────────────────────────────────────
 from sms import format_price_sms, format_welcome_sms, format_trial_ending_sms
 from ussd import _normalise_phone, handle_ussd
@@ -192,41 +138,41 @@ class TestUSSDFlow(unittest.TestCase):
 class TestPayments(unittest.TestCase):
 
     def test_individual_monthly_plan(self):
-        plan, months = _plan_from_amount(5_000)
+        plan, months = _plan_from_amount(5)
         self.assertEqual(plan, "individual")
         self.assertEqual(months, 1)
 
     def test_individual_quarterly_plan(self):
-        plan, months = _plan_from_amount(15_000)
+        plan, months = _plan_from_amount(15)
         self.assertEqual(plan, "individual_quarterly")
         self.assertEqual(months, 3)
 
     def test_individual_annual_plan(self):
-        plan, months = _plan_from_amount(60_000)
+        plan, months = _plan_from_amount(60)
         self.assertEqual(plan, "individual_annual")
         self.assertEqual(months, 12)
 
     def test_association_plan(self):
-        plan, months = _plan_from_amount(500_000)
+        plan, months = _plan_from_amount(500)
         self.assertEqual(plan, "association")
         self.assertEqual(months, 1)
 
     def test_build_payment_url_contains_order_id(self):
-        result = build_orange_payment_url("+23276123456", 5_000)
+        result = build_orange_payment_url("+23276123456", 5)
         self.assertIn("order_id", result)
         self.assertIn("23276123456", result["order_id"])
-        self.assertEqual(result["amount"], 5_000)
+        self.assertEqual(result["amount"], 5)
         self.assertEqual(result["currency"], "SLE")
 
-    @patch("payments.update_subscriber_status", return_value=True)
+    @patch("payments.set_paid_until", return_value=True)
     @patch("payments._get_name", return_value="Fatmata")
     @patch("payments.send_sms", return_value={})
-    def test_webhook_success(self, mock_sms, mock_name, mock_update):
+    def test_webhook_signed_payment_is_disabled(self, mock_sms, mock_name, mock_update):
         from payments import handle_orange_webhook
         payload = {
             "status":             "SUCCESS",
             "txnId":              "TXN123",
-            "amount":             5000,
+            "amount":             5,
             "currency":           "SLE",
             "subscriberMsisdn":   "23276123456",
             "orderId":            "SALONE-23276123456-20240428",
@@ -234,8 +180,9 @@ class TestPayments(unittest.TestCase):
         # Patch signature check to always pass in tests
         with patch("payments._verify_signature", return_value=True):
             result = handle_orange_webhook(payload, b"{}", "sig")
-        self.assertEqual(result["status"], "ok")
-        mock_update.assert_called_once()
+        self.assertEqual(result["reason"], "payments_disabled")
+        mock_update.assert_not_called()
+        mock_sms.assert_not_called()
 
     @patch("payments._verify_signature", return_value=False)
     def test_webhook_invalid_signature(self, mock_verify):

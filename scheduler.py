@@ -45,6 +45,9 @@ def job_weekly_blast():
     Every Monday at 06:00: auto-fetch WFP prices → update Google Sheet
     Every Monday at 07:00: read sheet → send SMS blast to all subscribers
     """
+    if os.getenv("ENABLE_LEGACY_COLLECTION") != "true" or os.getenv("ENABLE_PRICE_ALERTS") != "true":
+        logger.info("Legacy weekly blast disabled")
+        return
     logger.info("=== Step 1: Auto-fetching WFP prices ===")
     try:
         from price_fetcher import fetch_wfp_prices, update_sheet_with_wfp_prices
@@ -90,7 +93,7 @@ def job_trial_reminders():
                 name  = sub.get("name", "Farmer").split()[0]
                 msg   = format_trial_ending_sms(name, days_left)
                 send_sms(phone, msg)
-                logger.info("Trial reminder sent to %s (%d days left)", phone, days_left)
+                logger.info("Trial reminder attempted")
         except ValueError:
             continue
 
@@ -116,13 +119,13 @@ def job_renewal_reminders():
                 phone = sub.get("phone", "")
                 name  = sub.get("name", "Farmer").split()[0]
                 plan  = sub.get("plan", "individual")
-                fee   = "NLE 500,000" if plan == "association" else "NLE 5,000"
+                fee   = "the published fee"
                 msg   = (
                     f"SaloneMarket: Your subscription expires in {days_left} days, {name}. "
                     f"Renew for {fee}/month by dialling *384*4321#."
                 )[:160]
                 send_sms(phone, msg)
-                logger.info("Renewal reminder sent to %s", phone)
+                logger.info("Renewal reminder attempted")
         except ValueError:
             continue
 
@@ -134,32 +137,8 @@ def job_daily_reminders():
 
 
 def job_weekly_fuel_prices():
-    """
-    Runs every Monday at 06:30 — BEFORE the 07:00 SMS blast.
-    Scrapes GlobalPetrolPrices.com for latest Sierra Leone fuel prices
-    and writes them to the Petrol, Diesel, Kerosene Google Sheet tabs.
-    """
-    logger.info("=== Weekly fuel price scrape (GlobalPetrolPrices.com) ===")
-    try:
-        from ministry_prices import fetch_fuel_prices, update_fuel_in_sheet
-        fuel_prices = fetch_fuel_prices()
-        meta = fuel_prices.pop("_meta", {})
-        if fuel_prices:
-            petrol   = fuel_prices.get("petrol", 0)
-            diesel   = fuel_prices.get("diesel", 0)
-            kerosene = fuel_prices.get("kerosene", 0)
-            from setup_cement_fuel_tabs import update_fuel_prices
-            success = update_fuel_prices(
-                int(petrol) if petrol else 35,
-                int(diesel) if diesel else 40,
-                int(kerosene) if kerosene else 41
-            )
-            logger.info("Fuel prices updated: Petrol=%s Diesel=%s Kerosene=%s Source=%s",
-                       petrol, diesel, kerosene, meta.get("source"))
-        else:
-            logger.warning("No fuel prices scraped — sheet unchanged")
-    except Exception as e:
-        logger.error("Weekly fuel scrape failed: %s", e, exc_info=True)
+    logger.info("Legacy fuel writes suspended pending verified observation pipeline")
+
 
 
 def job_monthly_ministry_prices():
@@ -168,6 +147,8 @@ def job_monthly_ministry_prices():
     Updates cement prices (Ministry of Trade) in Google Sheet.
     Fuel prices are now handled weekly by job_weekly_fuel_prices().
     """
+    if os.getenv("ENABLE_LEGACY_COLLECTION") != "true":
+        return
     logger.info("=== Monthly Ministry of Trade cement price update ===")
     try:
         from ministry_prices import update_cement_and_fuel_in_sheet
@@ -181,6 +162,8 @@ def job_monthly_ministry_prices():
 
 def trigger_manual_blast() -> list[dict]:
     """Called by POST /admin/trigger-blast. Returns results list."""
+    if os.getenv("ENABLE_PRICE_ALERTS") != "true":
+        return []
     logger.info("Manual blast triggered via admin API")
     prices  = get_latest_prices()
     results = run_weekly_blast(prices)
