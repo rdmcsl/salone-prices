@@ -20,7 +20,7 @@ import os
 import hmac
 import re
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory, redirect, url_for
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -32,6 +32,8 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+from pricewatch.web import configure as configure_pricewatch
+configure_pricewatch(app)
 
 
 # ── Auth helper ───────────────────────────────────────────────────────────────
@@ -57,6 +59,9 @@ def security_headers(response):
 
 
 @app.route("/")
+def public_home():
+    return redirect(url_for("watch.home"))
+
 @app.route("/signup.html")
 @app.route("/signup", methods=["GET"])
 def signup_page():

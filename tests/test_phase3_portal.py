@@ -1,0 +1,187 @@
+import json,os,re
+from datetime import date
+import psycopg
+import pytest
+from psycopg.conninfo import conninfo_to_dict
+from psycopg.rows import dict_row
+from werkzeug.security import check_password_hash
+from app import app
+from pricewatch import store,portal_accounts
+
+BASE="https://localhost"
+PREFIX="/price-watch"
+TEST_PASSWORD="test-only-long-password"
+def get(client,path):
+    return client.get(PREFIX+path,base_url=BASE)
+def post(client,path,data):
+    return client.post(PREFIX+path,data=data,base_url=BASE)
+def token(response):
+    return re.search(r'name="csrf_token" value="([^"]+)"',response.get_data(as_text=True)).group(1)
+def login(client,user,password=TEST_PASSWORD):
+    return post(client,"/portal/login",dict(username=user,password=password,csrf_token=token(get(client,"/portal/login"))))
+
+def test_public_static_and_fail_closed(monkeypatch):
+    monkeypatch.delenv("PRICEWATCH_DATABASE_URL",raising=False)
+    monkeypatch.setenv("PRICEWATCH_PUBLIC_LIVE","false")
+    monkeypatch.setattr(app,"secret_key",None)
+    client=app.test_client()
+    assert client.get("/",base_url=BASE).status_code==302
+    home=get(client,"/")
+    assert home.status_code==200 and b"Know the price" in home.data
+    assert "script-src 'self'" in home.headers["Content-Security-Policy"]
+    assert get(client,"/api/prices").json["history"]==[]
+    assert get(client,"/api/prices.csv").status_code==200
+    assert get(client,"/portal/login").status_code==503
+    monkeypatch.setenv("PRICEWATCH_PUBLIC_LIVE","true")
+    monkeypatch.delenv("PRICEWATCH_PUBLIC_DATABASE_URL",raising=False)
+    assert get(client,"/api/prices").status_code==503
+
+@pytest.fixture
+def db(monkeypatch):
+    dsn=os.getenv("PRICEWATCH_TEST_DATABASE_URL")
+    if not dsn:pytest.skip("disposable PostgreSQL not configured")
+    if conninfo_to_dict(dsn).get("dbname")!="pricewatch_test":pytest.fail("Refusing test schema cleanup on non-test database")
+    monkeypatch.setenv("PRICEWATCH_DATABASE_URL",dsn)
+    monkeypatch.setenv("PRICEWATCH_PUBLIC_DATABASE_URL",dsn)
+    monkeypatch.setenv("PRICEWATCH_PUBLIC_LIVE","true")
+    monkeypatch.setattr(app,"secret_key","test-only-key-"+("x"*40))
+    with psycopg.connect(dsn,row_factory=dict_row,autocommit=True) as conn:
+        conn.execute("DROP SCHEMA IF EXISTS pricewatch CASCADE")
+        store.bootstrap(conn);portal_accounts.migrate(conn);portal_accounts.migrate(conn)
+        portal_accounts.create(conn,"reporter01",TEST_PASSWORD,"reporter")
+        portal_accounts.create(conn,"reviewer01",TEST_PASSWORD,"reviewer")
+        portal_accounts.create(conn,"admin01",TEST_PASSWORD,"admin")
+        store.add_source(conn,"institution","Test institution","example.org")
+        try:yield conn
+        finally:conn.execute("DROP SCHEMA IF EXISTS pricewatch CASCADE")
+
+def submission(csrf,price="100",**kwargs):
+    return dict(dict(csrf_token=csrf,date=date.today().isoformat(),product_code="rice-imported-50kg",
+                     market_code="bo",price=price,currency="SLE",price_type="retail",source_code="institution",
+                     source_url="https://example.org/price-report",confirm="yes"),**kwargs)
+
+def test_reporter_review_dashboard_flow(db):
+    reporter=app.test_client();reviewer=app.test_client();public=app.test_client()
+    assert reporter.get(PREFIX+"/portal/login",base_url="http://localhost").status_code==403
+    assert get(reporter,"/portal").status_code==302
+    response=login(reporter,"reporter01")
+    assert response.status_code==302
+    cookie=response.headers["Set-Cookie"]
+    for flag in ("Secure","HttpOnly","SameSite=Strict"):assert flag in cookie
+    assert get(reporter,"/portal/admin").status_code==403
+    assert get(reporter,"/portal/review").status_code==403
+    submit_page=get(reporter,"/portal/submit");assert submit_page.status_code==200
+    assert post(reporter,"/portal/submit",submission("wrong")).status_code==400
+    assert post(reporter,"/portal/submit",submission(token(submit_page),source_url="https://wrong.example/report")).status_code==400
+    assert post(reporter,"/portal/submit",submission(token(submit_page),submitted_by="reviewer01",status="approved")).status_code==302
+    row=db.execute("SELECT id,submitted_by,status FROM pricewatch.observations").fetchone()
+    assert row["submitted_by"]=="reporter01" and row["status"]=="pending"
+    assert get(public,"/api/prices").json["history"]==[]
+    assert login(reviewer,"reviewer01").status_code==302
+    assert get(reviewer,"/portal/submit").status_code==403
+    queue=get(reviewer,"/portal/review");assert queue.status_code==200 and b"Imported rice" in queue.data
+    decision={"csrf_token":token(queue),"decision":"approved","reason":"Evidence checked","confirm":"yes"}
+    assert post(reporter,"/portal/review/"+str(row["id"]),decision).status_code==403
+    assert post(reviewer,"/portal/review/"+str(row["id"]),dict(decision,csrf_token="wrong")).status_code==400
+    assert post(reviewer,"/portal/review/"+str(row["id"]),dict(decision,confirm="")).status_code==302
+    assert get(public,"/api/prices").json["history"]==[]
+    assert post(reviewer,"/portal/review/"+str(row["id"]),decision).status_code==302
+    data=get(public,"/api/prices").json
+    assert data["current"][0]["price_nle"]==100
+    assert "reporter01" not in json.dumps(data) and "Evidence checked" not in json.dumps(data)
+    csv_response=get(public,"/api/prices.csv")
+    assert b"100.0" in csv_response.data and b"reporter01" not in csv_response.data
+    assert b"approved" in get(reporter,"/portal").data
+    assert get(reviewer,"/portal/review").status_code==200
+
+def test_admin_source_and_self_review_restrictions(db):
+    admin=app.test_client()
+    assert login(admin,"admin01").status_code==302
+    page=get(admin,"/portal/admin")
+    assert page.status_code==200 and b"reporter01" in page.data
+    user=db.execute("SELECT password_hash FROM pricewatch.portal_users WHERE username='reporter01'").fetchone()
+    assert TEST_PASSWORD not in user["password_hash"] and check_password_hash(user["password_hash"],TEST_PASSWORD)
+    assert user["password_hash"].encode() not in page.data
+    assert post(admin,"/portal/admin",dict(csrf_token=token(page),code="new-source",name="New institution",host="source.example.org")).status_code==302
+    assert db.execute("SELECT code FROM pricewatch.sources WHERE code='new-source'").fetchone()
+    assert post(admin,"/portal/admin/sources/new-source",dict(csrf_token=token(get(admin,"/portal/admin")),action="disable")).status_code==302
+    assert not db.execute("SELECT enabled FROM pricewatch.sources WHERE code='new-source'").fetchone()["enabled"]
+    s=get(admin,"/portal/submit");assert post(admin,"/portal/submit",submission(token(s))).status_code==302
+    obs=db.execute("SELECT id FROM pricewatch.observations").fetchone()["id"]
+    queue=get(admin,"/portal/review")
+    assert b"No independent pending" in queue.data
+    assert post(admin,"/portal/review/"+str(obs),dict(csrf_token=token(queue),decision="approved",confirm="yes",reason="self")).status_code==302
+    assert db.execute("SELECT status FROM pricewatch.observations WHERE id=%s",(obs,)).fetchone()["status"]=="pending"
+
+def test_login_csrf_rate_limit_and_session_revocation(db):
+    client=app.test_client()
+    assert post(client,"/portal/login",dict(username="reporter01",password=TEST_PASSWORD)).status_code==400
+    assert login(client,"nobody","bad-password").status_code==401
+    for _ in range(7):assert login(client,"nobody","bad-password").status_code==401
+    assert login(client,"nobody","bad-password").status_code==429
+    assert login(client,"reporter01").status_code==302
+    page=get(client,"/portal")
+    assert page.status_code==200 and page.headers["Cache-Control"]=="no-store"
+    assert post(client,"/portal/logout",dict(csrf_token="bad")).status_code==400
+    second=app.test_client();assert login(second,"reporter01").status_code==302
+    assert post(client,"/portal/logout",dict(csrf_token=token(page))).status_code==302
+    assert get(second,"/portal").status_code==302
+    assert login(client,"reporter01").status_code==302
+    portal_accounts.set_enabled(db,"reporter01",False)
+    assert get(client,"/portal").status_code==302
+    assert login(client,"reporter01").status_code==401
+
+def test_review_rejection_never_public(db):
+    reporter=app.test_client();reviewer=app.test_client()
+    assert login(reporter,"reporter01").status_code==302
+    assert post(reporter,"/portal/submit",submission(token(get(reporter,"/portal/submit")))).status_code==302
+    obs=db.execute("SELECT id FROM pricewatch.observations").fetchone()["id"]
+    assert login(reviewer,"reviewer01").status_code==302
+    queue=get(reviewer,"/portal/review")
+    assert post(reviewer,"/portal/review/"+str(obs),dict(csrf_token=token(queue),decision="rejected",reason="Source mismatch")).status_code==302
+    assert get(app.test_client(),"/api/prices").json["history"]==[]
+    assert db.execute("SELECT status FROM pricewatch.observations").fetchone()["status"]=="rejected"
+
+def test_restricted_public_and_runtime_database_roles(db):
+    from psycopg import sql
+    import secrets
+    operator="test_operator_"+secrets.token_hex(5)
+    public="test_public_"+secrets.token_hex(5)
+    def role_stmt(statement,role):
+        db.execute(sql.SQL(statement).format(sql.Identifier(role)))
+    role_stmt("CREATE ROLE {} NOLOGIN",operator)
+    role_stmt("CREATE ROLE {} NOLOGIN",public)
+    try:
+        for statement in (
+            "GRANT USAGE ON SCHEMA pricewatch TO {}",
+            "GRANT SELECT ON pricewatch.districts,pricewatch.markets,pricewatch.products,pricewatch.sources,pricewatch.observations,pricewatch.portal_users,pricewatch.portal_login_attempts,pricewatch.portal_audit TO {}",
+            "GRANT INSERT ON pricewatch.sources,pricewatch.observations,pricewatch.review_events,pricewatch.portal_login_attempts,pricewatch.portal_audit TO {}",
+            "GRANT UPDATE (enabled) ON pricewatch.sources TO {}",
+            "GRANT UPDATE (status) ON pricewatch.observations TO {}",
+            "GRANT UPDATE (session_version) ON pricewatch.portal_users TO {}",
+            "GRANT UPDATE,DELETE ON pricewatch.portal_login_attempts TO {}",
+            "GRANT USAGE ON SEQUENCE pricewatch.observations_id_seq,pricewatch.review_events_id_seq,pricewatch.portal_audit_id_seq TO {}",
+        ):role_stmt(statement,operator)
+        role_stmt("GRANT USAGE ON SCHEMA pricewatch TO {}",public)
+        role_stmt("GRANT SELECT ON pricewatch.public_quotes TO {}",public)
+        role_stmt("SET ROLE {}",operator)
+        row=submission("test")
+        row["unit"]="50 kg bag"
+        assert store.ingest(db,[row],"reporter01",date.today())["inserted_pending"]==1
+        obs=db.execute("SELECT id FROM pricewatch.observations").fetchone()["id"]
+        store.review(db,obs,"approved","reviewer01","public evidence checked")
+        portal_accounts.audit(db,"reviewer01","review-approved",str(obs))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("DELETE FROM pricewatch.observations")
+        db.execute("RESET ROLE")
+        role_stmt("SET ROLE {}",public)
+        assert len(db.execute("SELECT * FROM pricewatch.public_quotes").fetchall())==1
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("SELECT * FROM pricewatch.portal_users")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("SELECT * FROM pricewatch.observations")
+    finally:
+        db.execute("RESET ROLE")
+        for role in (operator,public):
+            role_stmt("DROP OWNED BY {}",role)
+            role_stmt("DROP ROLE {}",role)
