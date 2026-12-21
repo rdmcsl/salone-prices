@@ -49,7 +49,7 @@ def readiness():
             user=identity(conn)
             if not restricted(user):failed.append("restricted_operator")
             versions=conn.execute("SELECT version FROM pricewatch.schema_version").fetchall()
-            if not {1,2,3}<=set(v["version"] for v in versions):failed.append("schema_versions")
+            if not {1,2,3,4}<=set(v["version"] for v in versions):failed.append("schema_versions")
             # Check pilot tables/view and necessary operator grants without mutation.
             permissions=conn.execute("""SELECT
                  has_table_privilege(current_user,'pricewatch.pilot_assignments','SELECT') AS assignments_read,
@@ -128,3 +128,4 @@ def create_app():
     return app
 
 app=create_app()
+
