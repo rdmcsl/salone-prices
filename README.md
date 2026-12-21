@@ -31,3 +31,7 @@ No real prices, credentials or production database are provisioned by this branc
 ## Phase 3: public website and enrolled operator portal
 
 Run `python app.py` and open `/price-watch/` (the root redirects here). The public dashboard works with the empty or manually published snapshot by default. Enable the separate read-only approved-quotes projection only after configuring and reviewing a private database. For accounts, role permissions, migration and secure HTTPS staging, see the [Phase 3 runbook](docs/phase-3-portal.md). Legacy signup and messaging/payment routes remain gated as in Phase 1.
+
+## Phase 4: staging and five-market pilot
+
+See the [staging and pilot operating runbook](docs/phase-4-staging-pilot.md) for the isolated Docker/Railway deployment configuration, migration, reporter onboarding, independent source verification, pilot templates, readiness checks and operational smoke test. The existing production manifest is unchanged; no automatic deployment or live price seeding takes place.

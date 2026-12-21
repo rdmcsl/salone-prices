@@ -1,0 +1,11 @@
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PORT=8080
+WORKDIR /opt/pricewatch
+RUN addgroup --system --gid 10001 pricewatch && adduser --system --uid 10001 --ingroup pricewatch pricewatch
+COPY requirements-staging.txt ./
+RUN pip install --no-cache-dir -r requirements-staging.txt
+COPY pricewatch/ ./pricewatch/
+COPY docs/price-watch/prices.json ./docs/price-watch/prices.json
+USER pricewatch
+EXPOSE 8080
+CMD ["sh","-c","exec gunicorn pricewatch.staging:app --bind 0.0.0.0:${PORT} --workers 2 --timeout 30 --access-logfile - --error-logfile -"]

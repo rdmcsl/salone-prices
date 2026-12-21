@@ -1,0 +1,13 @@
+product_code,product,category,unit,price_type
+rice-imported-50kg,Imported rice,Food,50 kg bag,retail
+rice-local-50kg,Local rice,Food,50 kg bag,retail
+cassava-kg,Cassava,Food,kg,retail
+onion-kg,Onion,Food,kg,retail
+pepper-kg,Pepper,Food,kg,retail
+palm-oil-l,Palm oil,Food,litre,retail
+sugar-kg,Sugar,Food,kg,retail
+salt-kg,Salt,Food,kg,retail
+petrol-l,Petrol,Fuel,litre,retail
+diesel-l,Diesel,Fuel,litre,retail
+cement-imported-425r-50kg,Imported cement 42.5R,Construction,50 kg bag,retail
+cement-local-325r-50kg,Local cement 32.5R,Construction,50 kg bag,retail

@@ -1,0 +1,9 @@
+**
+!requirements-staging.txt
+!pricewatch/
+!pricewatch/**
+!docs/
+!docs/price-watch/
+!docs/price-watch/prices.json
+**/__pycache__
+**/*.pyc

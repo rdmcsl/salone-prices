@@ -40,6 +40,7 @@ def add_source(conn, source_code, name, host):
                  (source_code, name.strip(), host))
 
 def ingest(conn, rows, submitter, asof):
+    from . import pilot
     submitter = actor(submitter)
     inserted, duplicates = 0, 0
     with conn.transaction():
@@ -56,6 +57,11 @@ def ingest(conn, rows, submitter, asof):
                                    (r["source_code"],)).fetchone()
                 if not src or not src["enabled"] or src["host"] != r["host"]:
                     raise ValueError("source not registered or evidence host mismatch")
+                if pilot.enabled():
+                    if not pilot.assigned(conn,submitter,r["market_code"]):
+                        raise ValueError("reporter has no active pilot market assignment")
+                    if not pilot.eligible_source(conn,r["source_code"]):
+                        raise ValueError("source has not passed pilot due diligence")
                 count = conn.execute("""
                   INSERT INTO pricewatch.observations
                   (observed_on,product_code,market_code,source_code,evidence_url,price_type,
@@ -78,6 +84,7 @@ def pending(conn):
                      WHERE status='pending' ORDER BY id""").fetchall()
 
 def review(conn, observation_id, decision, reviewer, reason):
+    from . import pilot
     reviewer = actor(reviewer)
     if decision not in ("approved", "rejected") or not reason.strip() or len(reason) > 1000:
         raise ValueError("valid decision and private review reason required")
@@ -88,11 +95,15 @@ def review(conn, observation_id, decision, reviewer, reason):
             raise ValueError("only pending observations may be reviewed")
         if row["submitted_by"].casefold() == reviewer.casefold():
             raise ValueError("reviewer must differ from submitter")
+        if pilot.enabled():
+            pilot.account(conn,reviewer,("reviewer","admin"))
         if decision == "approved":
             src = conn.execute("SELECT enabled FROM pricewatch.sources WHERE code=%s FOR SHARE",
                                (row["source_code"],)).fetchone()
             if not src or not src["enabled"] or row["observed_on"] > date.today():
                 raise ValueError("source disabled or future observation")
+            if pilot.enabled() and not pilot.eligible_source(conn,row["source_code"]):
+                raise ValueError("source no longer eligible for pilot publication")
             if row["supersedes_id"]:
                 prior = conn.execute("SELECT * FROM pricewatch.observations WHERE id=%s FOR UPDATE",
                                      (row["supersedes_id"],)).fetchone()
