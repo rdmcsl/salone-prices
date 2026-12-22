@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Review WhatsApp intake | Salone Price Watch{% endblock %}
+{% block content %}
+<div class="page-head"><div><a href="{{ url_for('watch.whatsapp_inbox') }}">← WhatsApp inbox</a><h1>{{ item.market }}</h1><p>{{ item.observed_on }} · {{ item.via }} · {{ item.status }}</p></div></div>
+{% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
+<section class="card"><h2>Extracted prices</h2><p>Compare against the most recent earlier approved price at this exact site. Changes of at least 25% are flagged for investigation, not automatically rejected.</p>
+<div class="table-wrap"><table><thead><tr><th>Commodity / unit</th><th>Reported NLe</th><th>Prior NLe / date</th><th>Change</th></tr></thead><tbody>{% for r in entries %}<tr><td>{{ r.name }} / {{ r.unit }}</td><td>{{ r.value }}</td><td>{% if r.prior %}{{ r.prior.price }} · {{ r.prior.observed_on }}{% else %}—{% endif %}</td><td>{{ r.change or "—" }}{% if r.flag %} <span class="pill">Check variation</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if item.status=="queued" %}<section class="card"><h2>Send to independent verification</h2>
+{% if source %}<p>Approved field source: {{ source.name }} ({{ source.host }})</p>{% else %}<div class="notice">No approved WhatsApp field evidence source configured. Contact the administrator.</div>{% endif %}
+<form method="post" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Public evidence URL<input type="url" name="source_url" maxlength="2000" required><small>Use a dated, permission-cleared record of these exact prices. Do not share phone numbers, private WhatsApp conversations or personal receipts.</small></label>
+<label class="check"><input type="checkbox" name="confirm" value="yes" required><span>I checked the collector, market, price units and permission to share the evidence.</span></label>
+<button class="primary" type="submit" name="action" value="submit"{% if not source %} disabled{% endif %}>Send for independent review</button></form>
+<form method="post" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label class="check"><input type="checkbox" name="confirm" value="yes" required><span>Confirm discard of this private intake.</span></label><button class="outline" type="submit" name="action" value="discard">Discard report</button></form></section>{% endif %}
+{% endblock %}
