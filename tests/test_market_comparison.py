@@ -27,7 +27,7 @@ class MarketComparisonTests(unittest.TestCase):
         self.assertEqual(result["indices"][0]["count"],0)
         self.assertIsNone(result["indices"][0]["index"])
         self.assertEqual(result["indices"][1]["index"],"100.0")
-        self.assertEqual([i["code"] for i in result["indices"]],["bo","kenema"])
+        self.assertEqual([i["code"] for i in result["indices"]],["bo","freetown"])
         self.assertEqual(result["national"][0]["price"],"40.00")
         self.assertEqual(result["national"][0]["date"],"2026-10-28")
         self.assertGreater(result["age"],6)
@@ -41,26 +41,26 @@ class MarketComparisonTests(unittest.TestCase):
         self.assertEqual(self.data(selected_date="2026-09-14")["indices"][0]["count"],1)
 
     def test_exact_week_and_source_safety(self):
-        self.rows.append(record("rice-imported-kg","Imported rice","kg","kenema",10,"2026-09-08"))
+        self.rows.append(record("rice-imported-kg","Imported rice","kg","freetown",8,"2026-09-08"))
         invalid=record("rice-local-kg","Local rice","kg","bo-site-a",10)
         invalid["sources"]=[dict(source_name="bad",source_url="javascript:alert(1)")]
         self.rows.append(invalid)
         row=next(r for r in self.data()["rows"] if r["code"]=="rice-imported-kg")
-        self.assertEqual(row["weekly"]["kenema"],"+100.0%")
-        self.assertEqual(row["bo_kn"],"—")
+        self.assertEqual(row["weekly"]["freetown"],"+100.0%")
+        self.assertEqual(row["bo_ft"],"—")
         self.assertEqual(self.data()["indices"][0]["count"],0)
 
     def test_bo_comparison_and_minimum_basket(self):
         self.rows.append(record("rice-imported-kg","Imported rice","kg","bo-site-a",12))
         result=self.data(product="rice-imported-kg")
-        self.assertEqual(result["featured"]["bo_kn_nle"],"-8.00")
-        self.assertEqual(result["featured"]["bo_kn"],"-40.0%")
+        self.assertEqual(result["featured"]["bo_ft_nle"],"-4.00")
+        self.assertEqual(result["featured"]["bo_ft"],"-25.0%")
         self.assertIsNone(result["indices"][0]["index"])
 
     def test_named_bo_requirement_and_complete_one_market(self):
-        for code,name,unit,amount in [("rice-imported-kg","Imported rice","kg",20),
-                                     ("rice-local-kg","Local rice","kg",18),
-                                     ("onion-kg","Onion","kg",56)]:
+        for code,name,unit,amount in [("rice-imported-kg","Imported rice","kg",16),
+                                     ("rice-local-kg","Local rice","kg",24),
+                                     ("onion-kg","Onion","kg",29)]:
             self.rows.append(record(code,name,unit,"bo-site-a",amount))
         self.rows.append(record("rice-imported-kg","Imported rice","kg","bo",999))
         result=self.data()
@@ -72,6 +72,16 @@ class MarketComparisonTests(unittest.TestCase):
         self.rows=[r for r in self.rows if r["market_code"]!="bo-site-a"]
         self.assertEqual(self.data()["indices"][0]["count"],0)
 
+    def test_excludes_kenema_even_if_newer_or_named(self):
+        self.rows.extend([record("rice-imported-kg","Imported rice","kg","kenema",999,"2026-12-20"),
+                          dict(record("rice-imported-kg","Imported rice","kg","kenema-site-a",999,"2026-12-20"),market="Test Kenema market")])
+        result=self.data()
+        self.assertEqual(result["selected"],"2026-09-15")
+        self.assertEqual([i["code"] for i in result["indices"]],["bo","freetown"])
+        self.assertNotIn("2026-12-20",result["dates"])
+        row=next(r for r in result["rows"] if r["code"]=="rice-imported-kg")
+        self.assertEqual(row["cells"]["freetown"]["value"],Decimal(16))
+
     def test_empty_and_sponsor_validation(self):
         result=comparison({"history":[]})
         self.assertIsNone(result["selected"])
@@ -81,4 +91,5 @@ class MarketComparisonTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
 
