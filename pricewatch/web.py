@@ -165,7 +165,7 @@ def home():
 
 @bp.get("/history/")
 def history():
-    return render_template("public.html",districts=DISTRICTS)
+    return render_template("public.html",districts=[d for d in DISTRICTS if d[0] in ("bo","western-urban")])
 
 def csv_text(value):
     value=str(value)
@@ -179,7 +179,7 @@ def comparison_csv():
         return jsonify(error="Verified prices temporarily unavailable"),503
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["observation_date","product","unit","city","price_nle","status","sources","basis","named_site_codes","named_market_names","bo_minus_kenema_nle","bo_vs_kenema_pct"])
+    writer.writerow(["observation_date","product","unit","city","price_nle","status","sources","basis","named_site_codes","named_market_names","bo_minus_freetown_nle","bo_vs_freetown_pct"])
     for row in data["rows"]:
         for city, name in data["cities"]:
             q = row["cells"][city]
@@ -188,13 +188,17 @@ def comparison_csv():
                              " | ".join(s["source_url"] for s in q["sources"]) if q else "",
                              csv_text(q["basis"]) if q else "", " | ".join(site["site_code"] for site in q["sites"]) if q else "",
                              csv_text(" | ".join(site["location"] for site in q["sites"])) if q else "",
-                             row["bo_kn_nle"] if row["bo_kn_nle"]!="—" else "",
-                             row["bo_kn"] if row["bo_kn"]!="—" else ""])
+                             row["bo_ft_nle"] if row["bo_ft_nle"]!="—" else "",
+                             row["bo_ft"] if row["bo_ft"]!="—" else ""])
     return Response(buf.getvalue(),mimetype="text/csv",
                     headers={"Content-Disposition":"attachment; filename=salone-market-comparison.csv"})
 
 def public_history(snapshot):
-    return dict(snapshot, **{k:[r for r in snapshot.get(k,[]) if r.get("product_code") not in EXCLUDED_PRODUCTS] for k in ("current","historical","history")})
+    def visible(r):
+        market=r.get("market_code","")
+        return (r.get("product_code") not in EXCLUDED_PRODUCTS and
+                (market in ("bo","freetown","national") or field.site_city(market) in dict(CITIES)))
+    return dict(snapshot, **{k:[r for r in snapshot.get(k,[]) if visible(r)] for k in ("current","historical","history")})
 
 @bp.get("/api/prices")
 def prices():
@@ -393,6 +397,7 @@ def pilot_status():
             sources=conn.execute("SELECT code,name,enabled,decision,reviewed_at FROM pricewatch.pilot_source_status ORDER BY name").fetchall()
         return render_template("pilot_status.html",summary=summary,sources=sources)
     except psycopg.Error:abort(503)
+
 
 
 
