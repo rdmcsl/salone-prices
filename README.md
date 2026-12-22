@@ -115,3 +115,27 @@ dashboard, citations, CSV and previous history route. No migration is necessary.
   Plan concurrent Sunday collection in Bo and Freetown; Kenema is optional.
 - Deployment requires the normal isolated staging checks, new secret and actual site/reporting
   assignments. Existing Phase 5 read-only public database role and historical data are unchanged.
+
+
+
+### Phase 7 scope refinement: Bo and Kenema
+
+The public homepage and comparison CSV now focus on **Bo and Kenema**, with
+Kenema = 100 as the reference for same-day matched product prices. A single
+named market is sufficient; at least three matched products are required for
+a basket index, not three markets. A Bo quote must be attached to a real
+registered named site; anonymous city-level Bo records do not qualify for
+the comparison. The exact quoted market or station is displayed next to each
+price and in the CSV. Older Kenema city-level sources are marked as having no
+named market. Freetown remains in the underlying historical records.
+
+Sunday staff forms now focus on assigned Bo and Kenema sites. Register the
+actual market names with the owner provisioning CLI before enrollment;
+do not invent market names or prices. For example, use the site subcommand
+with the city `kenema` and the real market slug and name.
+
+Fuel oil is removed from the public dashboard, public history/API CSV and
+staff submission choices. Existing approved fuel-oil observations remain
+unchanged in the database for audit and historical preservation. Petrol,
+diesel and kerosene remain, with local quotes distinguished from national
+official rates.
