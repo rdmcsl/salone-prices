@@ -71,3 +71,47 @@ No payments, ads, tracking or paid subscriptions are switched on by this branch.
 Deploy to isolated Render staging only after checks pass. Keep the Phase 5 environment and
 read-only role, change the staging branch to the reviewed Phase 6 branch, then verify the
 dashboard, citations, CSV and previous history route. No migration is necessary.
+
+
+## Phase 7: Sunday field surveys
+
+- Staff use a registered Sierra Leone telephone number **and a password** at
+  `/price-watch/portal/login`; they land at `/price-watch/portal/sunday`.
+  Existing staff/reviewer/admin usernames remain valid. No SMS OTP or self-registration is enabled.
+- Configure a stable, separate random secret of at least 32 characters,
+  `PRICEWATCH_STAFF_PHONE_KEY`, in Render and in the trusted owner provisioning session.
+  Keep it secret and backed up: changing it without a re-enrollment plan breaks phone sign-in.
+  Telephone numbers are prompted without echo and converted to keyed opaque account identifiers;
+  the raw number is not written to the price database, logs, public data or URLs by this workflow.
+- Use a staging owner connection for provisioning, not the restricted web or public role.
+  No schema migration is needed. Use real names of public commercial sites (no personal data)
+  and verify their city boundaries before entering them. Register each actual named site
+  and enroll the appropriate staff after consent and orientation. The following are command
+  **templates**, substitute verified site labels and slugs, not fictional production locations:
+
+  ```sh
+  python -m pricewatch.field_admin site bo market-slug "Verified market name" market
+  python -m pricewatch.field_admin site freetown station-slug "Verified station name" station
+  python -m pricewatch.field_admin enroll bo-site-market-slug --administrator admin --orientation-complete --consent-confirmed
+  python -m pricewatch.field_admin assign freetown-site-station-slug --administrator admin --orientation-complete --consent-confirmed
+  ```
+
+  Assign the same reporter to other locations only if they really visit those locations. For
+  new reporters use enroll, for existing phone reporters use assign. The same CLI supports
+  reset, disable and enable. Existing verified source registration and independent source review
+  are required for local field evidence. Staff must use an approved public HTTPS evidence page
+  covering all submitted quotes at that site/date (e.g., a consented dated survey sheet).
+  Do not reuse WFP/NPRA evidence as proof of local staff observations, fabricate evidence, or
+  upload private documents; this version does not host receipts or photographs.
+- Every Sunday in Sierra Leone, staff survey their assigned location, enter prices in NLe,
+  leave unknown values empty, and submit one basket per site. The date defaults to the latest
+  Sunday, and late submission is allowed only for actual Sunday observations. Field submissions
+  are retail-only and pending until a different authorized reviewer checks the evidence.
+- The comparison dashboard displays named site quotations, city-level median of site prices,
+  percentage and NLe differences versus Freetown, and a separate local petroleum comparison.
+  There is no imputation of national prices into city retail records, and no weekly changes
+  when named-site membership differs. Existing city aggregate sources are fallback only when
+  no named-site observations exist on the same date. A matched date is needed in both cities.
+  Plan concurrent Sunday collection in Bo and Freetown; Kenema is optional.
+- Deployment requires the normal isolated staging checks, new secret and actual site/reporting
+  assignments. Existing Phase 5 read-only public database role and historical data are unchanged.
