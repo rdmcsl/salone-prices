@@ -2,6 +2,9 @@
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
+from statistics import median
+from collections import defaultdict
+from .field import site_city
 
 from .catalog import PRODUCTS
 from .model import url_host
@@ -39,6 +42,7 @@ def comparison(snapshot, category="Food", selected_date=None, product=None):
     category = category if category in CATEGORIES else "Food"
     asof = date.fromisoformat(snapshot["as_of"]) if snapshot.get("as_of") else None
     quotes, national = {}, {}
+    site_quotes = defaultdict(dict)
     dates = set()
     products = [p for p in PRODUCTS if category == "All" or p[2] == category]
     codes = {p[0] for p in products}
@@ -60,26 +64,50 @@ def comparison(snapshot, category="Food", selected_date=None, product=None):
             if not sources:
                 continue
             quote = dict(value=value, price=money(value), date=day.isoformat(), sources=sources,
-                         name=name, unit=unit, age=(asof-day).days)
+                         name=name, unit=unit, age=(asof-day).days,
+                         location=r.get("market",city), site_code=city)
             if city == "national" and typ == "official" and cat == "Fuel":
                 if code not in national or national[code]["date"] < quote["date"]:
                     national[code] = quote
-            elif city in dict(CITIES) and typ == "retail" and code in codes:
-                dates.add(day.isoformat())
-                quotes[(code, city, day.isoformat())] = quote
+            elif typ == "retail" and code in codes:
+                named_city = site_city(city)
+                if named_city:
+                    dates.add(day.isoformat())
+                    site_quotes[(code,named_city,day.isoformat())][city] = quote
+                elif city in dict(CITIES):
+                    dates.add(day.isoformat())
+                    quote["sites"] = []
+                    quote["basis"] = "City-level source"
+                    quotes[(code,city,day.isoformat())] = quote
         except (KeyError, ValueError, TypeError, InvalidOperation):
             continue
+    # Weight each distinct site equally; do not blend an existing city aggregate
+    # with named sites, which might double-count its underlying observations.
+    for key, locations in site_quotes.items():
+        sites = sorted(locations.values(),key=lambda q:q["location"])
+        value = median([q["value"] for q in sites])
+        sources = list({(s["source_name"],s["source_url"]):s for q in sites for s in q["sources"]}.values())
+        quotes[key] = dict(sites[0],value=value,price=money(value),sites=sites,sources=sources,
+                           basis=f"Median of {len(sites)} named site(s)")
     days = sorted(dates, reverse=True)
     selected = selected_date if selected_date in dates else (days[0] if days else None)
     previous = (date.fromisoformat(selected)-timedelta(days=7)).isoformat() if selected else None
     rows = []
     for code, name, cat, unit in products:
         cells = {city: quotes.get((code, city, selected)) for city, _ in CITIES}
-        changes = {city: percent(difference(cells[city], quotes.get((code, city, previous)))) for city, _ in CITIES}
+        changes = {}
+        for city,_ in CITIES:
+            current,prior = cells[city],quotes.get((code,city,previous))
+            # Weekly variation is not comparable if the sampled site set changed.
+            if current and prior and {q["site_code"] for q in current["sites"]} == {q["site_code"] for q in prior["sites"]}:
+                changes[city] = percent(difference(current,prior))
+            else:
+                changes[city] = "—"
         maximum = max([q["value"] for q in cells.values() if q] or [Decimal(1)])
         rows.append(dict(code=code, name=name, category=cat, unit=unit, cells=cells, weekly=changes,
                          maximum=maximum, available=sum(q is not None for q in cells.values()),
                          bo_ft=percent(difference(cells["bo"], cells["freetown"])),
+                         bo_ft_nle=(f'{cells["bo"]["value"]-cells["freetown"]["value"]:+,.2f}' if cells["bo"] and cells["freetown"] else "—"),
                          bo_kn=percent(difference(cells["bo"], cells["kenema"])),
                          kn_ft=percent(difference(cells["kenema"], cells["freetown"]))))
     rows.sort(key=lambda r: -r["available"])
@@ -100,3 +128,4 @@ def comparison(snapshot, category="Food", selected_date=None, product=None):
                 age=(asof-date.fromisoformat(selected)).days if selected else None, previous=previous,
                 featured=featured, national=[national[p[0]] for p in PRODUCTS if p[0] in national],
                 total=sum(r["available"] for r in rows), min_basket=MIN_BASKET)
+
