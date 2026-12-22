@@ -9,8 +9,8 @@ from .field import site_city
 from .catalog import PRODUCTS
 from .model import url_host
 
-CITIES = (("bo", "Bo"), ("kenema", "Kenema"))
-BASELINE = "kenema"
+CITIES = (("bo", "Bo"), ("freetown", "Freetown"))
+BASELINE = "freetown"
 EXCLUDED_PRODUCTS = {"fuel-oil-l"}
 CATEGORIES = ("Food", "Fuel", "Construction", "All")
 MIN_BASKET = 3
@@ -110,8 +110,8 @@ def comparison(snapshot, category="Food", selected_date=None, product=None):
         maximum = max([q["value"] for q in cells.values() if q] or [Decimal(1)])
         rows.append(dict(code=code, name=name, category=cat, unit=unit, cells=cells, weekly=changes,
                          maximum=maximum, available=sum(q is not None for q in cells.values()),
-                         bo_kn=percent(difference(cells["bo"], cells[BASELINE])),
-                         bo_kn_nle=(f'{cells["bo"]["value"]-cells[BASELINE]["value"]:+,.2f}' if cells["bo"] and cells[BASELINE] else "—")))
+                         bo_ft=percent(difference(cells["bo"], cells[BASELINE])),
+                         bo_ft_nle=(f'{cells["bo"]["value"]-cells[BASELINE]["value"]:+,.2f}' if cells["bo"] and cells[BASELINE] else "—")))
     rows.sort(key=lambda r: -r["available"])
     indices = []
     for city, label in CITIES:
@@ -130,5 +130,6 @@ def comparison(snapshot, category="Food", selected_date=None, product=None):
                 age=(asof-date.fromisoformat(selected)).days if selected else None, previous=previous,
                 featured=featured, national=[national[p[0]] for p in PRODUCTS if p[0] in national],
                 total=sum(r["available"] for r in rows), min_basket=MIN_BASKET)
+
 
 
