@@ -9,7 +9,7 @@ from flask import (Blueprint, current_app, request, session, g, render_template,
                    url_for, abort, flash, jsonify, make_response, Response)
 from werkzeug.security import check_password_hash,generate_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
-from . import store,portal_accounts,pilot,field
+from . import store,portal_accounts,pilot,field,whatsapp,whatsapp_intake
 from .model import report,code
 from .catalog import DISTRICTS, MARKETS
 from .comparison import comparison, sponsor_link, EXCLUDED_PRODUCTS, CITIES
@@ -57,7 +57,7 @@ def csrf():
 
 @bp.context_processor
 def context():
-    return {"csrf_token":csrf, "portal_user":getattr(g,"portal_user",None),"pilot_mode":pilot.enabled(), "field_staff":field.staff(getattr(g,"portal_user",{}).get("username"))}
+    return {"csrf_token":csrf, "portal_user":getattr(g,"portal_user",None),"pilot_mode":pilot.enabled(), "whatsapp_enabled":whatsapp.enabled(), "field_staff":field.staff(getattr(g,"portal_user",{}).get("username"))}
 
 def require_csrf():
     expected=session.get("csrf",""); supplied=request.form.get("csrf_token","")
@@ -315,6 +315,104 @@ def sunday_capture():
                            sunday=field.latest_sunday(today).isoformat(),error=error),400 if error else 200
 
 
+@bp.route("/whatsapp/webhook",methods=["GET","POST"])
+def whatsapp_webhook():
+    # Meta webhook is separate from the browser session/CSRF flow.
+    if not whatsapp.webhook_enabled():abort(404)
+    if not whatsapp.config_valid() or not request.is_secure:abort(503)
+    if request.method=="GET":
+        challenge=request.args.get("hub.challenge","")
+        token=request.args.get("hub.verify_token","")
+        if (request.args.get("hub.mode")!="subscribe" or not challenge.isascii()
+                or not challenge.isdecimal() or len(challenge)>128
+                or not hmac.compare_digest(token.encode(),os.environ["PRICEWATCH_WHATSAPP_VERIFY_TOKEN"].encode())):
+            abort(403)
+        return Response(challenge,mimetype="text/plain",headers={"Cache-Control":"no-store"})
+    if request.content_length is None or request.content_length>65536:abort(413)
+    raw=request.get_data(cache=False)
+    if not whatsapp.signature_valid(raw,request.headers.get("X-Hub-Signature-256",""),os.environ["PRICEWATCH_WHATSAPP_APP_SECRET"]):
+        abort(403)
+    try:payload=json.loads(raw)
+    except (ValueError,UnicodeError):abort(400)
+    try:
+        with store.connect() as conn:
+            for alias,report,mid in whatsapp.incoming(payload,os.environ["PRICEWATCH_WHATSAPP_PHONE_ID"],field.today_sl()):
+                try:
+                    with conn.transaction():whatsapp_intake.queue(conn,alias,report,message_key=mid)
+                except ValueError:
+                    # Unknown sender, invalid assignment or unrelated message: no stored personal data.
+                    continue
+    except psycopg.Error:abort(503)
+    return Response("OK",mimetype="text/plain",headers={"Cache-Control":"no-store"})
+
+@bp.route("/portal/whatsapp",methods=["GET","POST"])
+@role_required("admin")
+def whatsapp_inbox():
+    if not whatsapp.enabled():abort(404)
+    error=None
+    try:
+        with store.connect() as conn:
+            sites=[r for r in conn.execute("SELECT code,name FROM pricewatch.markets ORDER BY name").fetchall()
+                   if field.site_city(r["code"]) in whatsapp.CITIES]
+            if request.method=="POST":
+                try:
+                    report=whatsapp.parse_report(request.form.get("report",""),field.today_sl())
+                    alias=field.phone_alias(request.form.get("phone",""))
+                    with conn.transaction():
+                        added=whatsapp_intake.queue(conn,alias,report,actor=g.portal_user["username"])
+                    flash("Report saved in private intake. Verify evidence before submission." if added else "Duplicate report already in intake.","success")
+                    return redirect(url_for("watch.whatsapp_inbox"))
+                except ValueError:
+                    error="Report not saved. Check the exact template, registered collector number, site assignment, Sunday date and NLe values."
+            reports=whatsapp_intake.list_reports(conn)
+            templates=[dict(code=s["code"],name=s["name"],text=whatsapp.template(s["code"])) for s in sites]
+        return render_template("whatsapp_inbox.html",reports=reports,templates=templates,error=error,webhook=whatsapp.webhook_enabled()),400 if error else 200
+    except psycopg.Error:abort(503)
+
+@bp.route("/portal/whatsapp/<identity>",methods=["GET","POST"])
+@role_required("admin")
+def whatsapp_report(identity):
+    if not whatsapp.enabled():abort(404)
+    if len(identity)!=64 or any(c not in "0123456789abcdef" for c in identity):abort(404)
+    error=None
+    try:
+        with store.connect() as conn:
+            item=whatsapp_intake.get_report(conn,identity)
+            if not item:abort(404)
+            source_code=os.environ.get("PRICEWATCH_WHATSAPP_SOURCE_CODE","")
+            source=conn.execute("SELECT code,name,host FROM pricewatch.sources WHERE code=%s AND enabled",(source_code,)).fetchone()
+            if source and not pilot.eligible_source(conn,source_code):source=None
+            if request.method=="POST":
+                try:
+                    action=request.form.get("action")
+                    if action=="discard":
+                        if request.form.get("confirm")!="yes":raise ValueError("Confirmation required")
+                        whatsapp_intake.discard(conn,identity,g.portal_user["username"])
+                        flash("Report discarded.","success")
+                    elif action=="submit":
+                        if request.form.get("confirm")!="yes" or not source:raise ValueError("Evidence confirmation required")
+                        result=whatsapp_intake.accept(conn,identity,g.portal_user["username"],source_code,request.form.get("source_url",""),field.today_sl())
+                        flash(f'{result["inserted_pending"]} observations sent for independent review; {result["duplicates_skipped"]} duplicates skipped.',"success")
+                    else:raise ValueError("Invalid action")
+                    return redirect(url_for("watch.whatsapp_inbox"))
+                except (ValueError,psycopg.IntegrityError):
+                    error="Action not saved. Check collector assignment, source approval, evidence URL and confirmation."
+            entries=[]
+            from decimal import Decimal
+            for code,value in item["items"].items():
+                name,unit,_=whatsapp.ITEMS[code]
+                prior=conn.execute("""SELECT observed_on, percentile_cont(0.5) WITHIN GROUP (ORDER BY price_sle) AS price
+                    FROM pricewatch.observations WHERE status='approved' AND price_type='retail'
+                    AND market_code=%s AND product_code=%s AND observed_on<%s
+                    GROUP BY observed_on ORDER BY observed_on DESC LIMIT 1""",
+                    (item["market_code"],code,item["observed_on"])).fetchone()
+                change=((Decimal(value)/Decimal(str(prior["price"]))-1)*100) if prior else None
+                entries.append(dict(name=name,unit=unit,value=value,prior=prior,
+                    change=f"{change:+.1f}%" if change is not None else None,flag=change is not None and abs(change)>=25))
+        return render_template("whatsapp_report.html",item=item,entries=entries,source=source,error=error),400 if error else 200
+    except psycopg.Error:abort(503)
+
+
 @bp.get("/portal/review")
 @role_required("reviewer","admin")
 def review_queue():
@@ -397,6 +495,7 @@ def pilot_status():
             sources=conn.execute("SELECT code,name,enabled,decision,reviewed_at FROM pricewatch.pilot_source_status ORDER BY name").fetchall()
         return render_template("pilot_status.html",summary=summary,sources=sources)
     except psycopg.Error:abort(503)
+
 
 
 
