@@ -65,7 +65,25 @@ def check_identity(conn, username):
     if identity["login_matches"] is not True:
         raise SetupError("Authenticated login differs from the owner URL. Verify the Render owner URL.")
     if identity["role_matches"] is not True:
-        raise SetupError("Active role differs from the owner URL. Check role configuration before migration.")
+        # SET ROLE NONE returns to the already authenticated session user.
+        # It changes only this connection, not server defaults or role grants.
+        conn.execute("SET ROLE NONE")
+        restored = conn.execute("""SELECT current_database()::text = %s AS database_matches,
+            session_user::text = %s AS login_matches,
+            current_user::text = %s AS role_matches""", (DB, username, username)).fetchone()
+        if not restored or any(restored[k] is not True for k in
+                               ("database_matches", "login_matches", "role_matches")):
+            raise SetupError("Could not select the authenticated owner role; no changes were made.")
+        print("SUCCESS: Active role reset to authenticated owner for this session only.")
+    # The login must actually hold staging database ownership privileges, not
+    # merely be an arbitrary account distinct from the operator and public roles.
+    rights = conn.execute("""SELECT
+        pg_has_role(current_user::regrole::oid, d.datdba, 'USAGE') AS database_owner,
+        has_schema_privilege(current_user, 'pricewatch', 'CREATE') AS schema_create
+        FROM pg_database d WHERE d.datname = current_database()""").fetchone()
+    if not rights or rights["database_owner"] is not True or rights["schema_create"] is not True:
+        raise SetupError("Authenticated login lacks staging ownership or schema creation privileges.")
+    print("SUCCESS: Staging owner privileges confirmed.")
 
 
 def postgres_tools(bin_dir=None):
@@ -101,7 +119,7 @@ def backup_database(cfg, dump, restore, folder):
                PGPASSWORD=cfg["password"], PGDATABASE=cfg["dbname"],
                PGSSLMODE="require", PGCONNECT_TIMEOUT="15")
     try:
-        subprocess.run([str(dump), "--no-password", "--format=custom",
+        subprocess.run([str(dump), "--no-password", "--role", cfg["user"], "--format=custom",
                         "--file", str(path)], env=env, check=True, capture_output=True)
         if not path.stat().st_size:
             raise OSError("Empty backup")
@@ -134,7 +152,7 @@ def main(argv=None):
         )
         print("SUCCESS: All three URLs name the staging database and distinct usernames.")
         step = "owner connection"
-        with psycopg.connect(**cfg, sslmode="require", connect_timeout=15,
+        with psycopg.connect(**cfg, sslmode="require", connect_timeout=15, options="",
                              row_factory=dict_row) as conn:
             step = "staging identity"
             check_identity(conn, cfg["user"])
@@ -164,7 +182,7 @@ def main(argv=None):
         print("SUCCESS: Database backup created and archive read successfully.")
         print("Backup file:", backup)
         step = "migration"
-        with psycopg.connect(**cfg, sslmode="require", connect_timeout=15,
+        with psycopg.connect(**cfg, sslmode="require", connect_timeout=15, options="",
                              row_factory=dict_row) as conn:
             check_identity(conn, cfg["user"])
             migrate(conn, operator, public)
