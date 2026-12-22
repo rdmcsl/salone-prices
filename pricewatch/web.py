@@ -9,7 +9,7 @@ from flask import (Blueprint, current_app, request, session, g, render_template,
                    url_for, abort, flash, jsonify, make_response, Response)
 from werkzeug.security import check_password_hash,generate_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
-from . import store,portal_accounts,pilot
+from . import store,portal_accounts,pilot,field
 from .model import report,code
 from .catalog import DISTRICTS, MARKETS
 from .comparison import comparison, sponsor_link
@@ -57,7 +57,7 @@ def csrf():
 
 @bp.context_processor
 def context():
-    return {"csrf_token":csrf, "portal_user":getattr(g,"portal_user",None),"pilot_mode":pilot.enabled()}
+    return {"csrf_token":csrf, "portal_user":getattr(g,"portal_user",None),"pilot_mode":pilot.enabled(), "field_staff":field.staff(getattr(g,"portal_user",{}).get("username"))}
 
 def require_csrf():
     expected=session.get("csrf",""); supplied=request.form.get("csrf_token","")
@@ -104,7 +104,7 @@ def login():
     if request.method=="GET":return render_template("login.html")
     require_csrf()
     raw_user=request.form.get("username","")[:128]
-    try:user=portal_accounts.username(raw_user)
+    try:user=field.login_id(raw_user)
     except ValueError:user=""
     pw=request.form.get("password","")
     try:
@@ -118,14 +118,14 @@ def login():
             candidate=account["password_hash"] if account else DUMMY_HASH
             valid=len(pw)<=128 and check_password_hash(candidate,pw)
             if not account or not account["enabled"] or not valid:
-                return render_template("login.html",error="Invalid username or password."),401
+                return render_template("login.html",error="Invalid telephone number, username or password."),401
             portal_accounts.audit(conn,user,"login")
     except psycopg.Error:abort(503)
     session.clear()
     session.permanent=True
     session["username"]=account["username"];session["version"]=account["session_version"]
     csrf()
-    return redirect(url_for("watch.portal"))
+    return redirect(url_for("watch.sunday_capture" if field.staff(account["username"]) else "watch.portal"))
 
 @bp.post("/portal/logout")
 @role_required("reporter","reviewer","admin")
@@ -158,7 +158,8 @@ def home():
     data = comparison(snapshot, request.args.get("category", "Food"),
                       request.args.get("date"), request.args.get("product"))
     response = make_response(render_template("comparison.html", data=data, unavailable=error,
-                      sponsor=sponsor_link(os.environ.get("PRICEWATCH_SPONSOR_URL", ""))), 503 if error else 200)
+                      sponsor=sponsor_link(os.environ.get("PRICEWATCH_SPONSOR_URL", "")),
+                      fuel=comparison(snapshot,"Fuel")), 503 if error else 200)
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -174,13 +175,16 @@ def comparison_csv():
         return jsonify(error="Verified prices temporarily unavailable"),503
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["observation_date","product","unit","city","price_nle","status","sources"])
+    writer.writerow(["observation_date","product","unit","city","price_nle","status","sources","basis","named_sites","bo_minus_freetown_nle","bo_vs_freetown_pct"])
     for row in data["rows"]:
         for city, name in data["cities"]:
             q = row["cells"][city]
             writer.writerow([data["selected"] or "",row["name"],row["unit"],name,
                              str(q["value"]) if q else "", "verified" if q else "missing",
-                             " | ".join(s["source_url"] for s in q["sources"]) if q else ""])
+                             " | ".join(s["source_url"] for s in q["sources"]) if q else "",
+                             q["basis"] if q else "", " | ".join(site["site_code"] for site in q["sites"]) if q else "",
+                             row["bo_ft_nle"] if row["bo_ft_nle"]!="—" else "",
+                             row["bo_ft"] if row["bo_ft"]!="—" else ""])
     return Response(buf.getvalue(),mimetype="text/csv",
                     headers={"Content-Disposition":"attachment; filename=salone-market-comparison.csv"})
 
@@ -235,6 +239,9 @@ def catalog(conn):
 @bp.route("/portal/submit",methods=["GET","POST"])
 @role_required("reporter","admin")
 def submit():
+    if field.staff(g.portal_user["username"]):
+        if request.method=="POST": abort(403)
+        return redirect(url_for("watch.sunday_capture"))
     form={}; options={"products":[],"markets":[],"sources":[]}
     try:
         with store.connect() as conn:
@@ -252,6 +259,47 @@ def submit():
     except (ValueError,psycopg.IntegrityError):
         return render_template("submit.html",**options,form=form,today=date.today().isoformat(),error="Observation not saved. Check the source verification, market assignment, evidence, date, product, amount, correction reference and confirmation."),400
     except psycopg.Error:abort(503)
+
+@bp.route("/portal/sunday", methods=["GET","POST"])
+@role_required("reporter","admin")
+def sunday_capture():
+    today=field.today_sl()
+    form={}
+    options={"products":[],"markets":[],"sources":[]}
+    error=None
+    try:
+        with store.connect() as conn:
+            options=catalog(conn)
+            options["markets"]=[m for m in options["markets"] if field.site_city(m["code"]) and pilot.assigned(conn,g.portal_user["username"],m["code"])]
+            options["sources"]=[s for s in options["sources"] if pilot.eligible_source(conn,s["code"])]
+            if request.method=="POST":
+                form={k:request.form.get(k,"") for k in ("date","market_code","source_code","source_url")}
+                if request.form.get("confirm")!="yes":
+                    raise ValueError("Confirm the survey")
+                if form["market_code"] not in {m["code"] for m in options["markets"]}:
+                    raise ValueError("Select an assigned survey site")
+                observed=date.fromisoformat(form["date"])
+                field.validate_field_quote(g.portal_user["username"],form["market_code"],observed,"retail")
+                rows=[]
+                for item in options["products"]:
+                    key="price_"+item["code"]
+                    amount=request.form.get(key,"").strip()
+                    form[key]=amount
+                    if amount:
+                        rows.append(dict(form, date=observed.isoformat(), product_code=item["code"],unit=item["unit"], price=amount,currency="SLE",price_type="retail",supersedes_id=""))
+                if not rows:
+                    raise ValueError("Enter at least one observed price")
+                result=store.ingest(conn,rows,g.portal_user["username"],today)
+                portal_accounts.audit(conn,g.portal_user["username"],"weekly-survey","submitted")
+                flash(f'{result["inserted_pending"]} quotes queued for review; {result["duplicates_skipped"]} duplicates skipped.',"success")
+                return redirect(url_for("watch.portal"))
+    except (ValueError,psycopg.IntegrityError):
+        error="Survey not saved. Select an assigned site, an actual Sunday date, approved evidence, and positive NLe prices. Leave unknown prices blank."
+    except psycopg.Error:
+        abort(503)
+    return render_template("sunday.html",**options,form=form,today=today.isoformat(),
+                           sunday=field.latest_sunday(today).isoformat(),error=error),400 if error else 200
+
 
 @bp.get("/portal/review")
 @role_required("reviewer","admin")
@@ -335,5 +383,6 @@ def pilot_status():
             sources=conn.execute("SELECT code,name,enabled,decision,reviewed_at FROM pricewatch.pilot_source_status ORDER BY name").fetchall()
         return render_template("pilot_status.html",summary=summary,sources=sources)
     except psycopg.Error:abort(503)
+
 
 
