@@ -16,20 +16,34 @@ from .whatsapp_init import migrate
 DB = "pricewatch_staging"
 
 
+class SetupError(ValueError):
+    """Only fixed, credential-free diagnostic messages may use this type."""
+
+
 def parse_roles(owner, operator, public):
-    configs = [conninfo_to_dict(value) for value in (owner, operator, public)]
-    if any(c.get("dbname") != DB or not c.get("user") for c in configs):
-        raise ValueError("Three staging database URLs are required")
+    configs = []
+    for label, value in zip(("OWNER", "OPERATOR", "PUBLIC"), (owner, operator, public)):
+        if not value or not value.strip():
+            raise SetupError(f"{label} URL is empty. Paste the complete URL at the hidden prompt.")
+        try:
+            cfg = conninfo_to_dict(value.strip())
+        except (ValueError, psycopg.Error):
+            raise SetupError(f"{label} URL is not a valid PostgreSQL connection string.") from None
+        if cfg.get("dbname") != DB:
+            raise SetupError(f"{label} URL must select pricewatch_staging.")
+        if not cfg.get("user"):
+            raise SetupError(f"{label} URL is missing its database username.")
+        configs.append(cfg)
     if len({c["user"] for c in configs}) != 3:
-        raise ValueError("The owner, operator and public roles must be different")
+        raise SetupError("The owner, operator and public roles must be different")
     cfg = configs[0]
     if any(not cfg.get(k) for k in ("host", "user", "password")):
-        raise ValueError("Owner URL must include hostname and password")
+        raise SetupError("Owner URL must include hostname and password")
     if "," in cfg["host"] or cfg.get("hostaddr") or cfg.get("service"):
-        raise ValueError("Use the single external database URL from Render")
+        raise SetupError("Use the single external database URL from Render")
     port = cfg.get("port", "5432")
     if not port.isdigit() or not 1 <= int(port) <= 65535:
-        raise ValueError("Invalid database port")
+        raise SetupError("Invalid database port")
     # Use the exact same explicit connection values for pg_dump and psycopg.
     return dict(host=cfg["host"], port=port, user=cfg["user"],
                 password=cfg["password"], dbname=DB), configs[1]["user"], configs[2]["user"]
@@ -87,25 +101,46 @@ def backup_database(cfg, dump, restore, folder):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pg-bin", help="PostgreSQL bin directory (optional)")
+    parser.add_argument("--preflight-only", action="store_true", help="Check connection and roles without backup or migration")
     args = parser.parse_args(argv)
-    step = "preflight"
+    step = "PostgreSQL tools"
     try:
         dump, restore = postgres_tools(args.pg_bin)
+        print("SUCCESS: PostgreSQL backup utilities found.")
+        step = "URL validation"
         cfg, operator, public = parse_roles(
             getpass.getpass("Paste Render External Database OWNER URL: "),
             getpass.getpass("Paste restricted PRICEWATCH_DATABASE_URL: "),
             getpass.getpass("Paste read-only PRICEWATCH_PUBLIC_DATABASE_URL: "),
         )
+        print("SUCCESS: All three URLs name the staging database and distinct usernames.")
+        step = "owner connection"
         with psycopg.connect(**cfg, sslmode="require", connect_timeout=15,
                              row_factory=dict_row) as conn:
+            step = "staging identity"
             identity = conn.execute("SELECT current_database() AS db, current_user AS username").fetchone()
             if identity != {"db": DB, "username": cfg["user"]}:
-                raise ValueError("Wrong database identity")
+                raise SetupError("Wrong database identity")
+            print("SUCCESS: Owner connection and staging identity confirmed.")
+            step = "prior migrations"
             versions = {r["version"] for r in conn.execute(
                 "SELECT version FROM pricewatch.schema_version").fetchall()}
             if not {1, 2, 3, 4} <= versions:
-                raise ValueError("Phase 5 migration required")
+                raise SetupError("Phase 5 migration required")
             print("SUCCESS: Staging database and prior migrations confirmed.")
+            step = "role permissions"
+            for label, username in (("OPERATOR", operator), ("PUBLIC", public)):
+                role = conn.execute("""SELECT rolsuper, rolcreaterole, rolcreatedb, rolbypassrls,
+                    has_schema_privilege(rolname,'pricewatch','CREATE') AS schema_create
+                    FROM pg_roles WHERE rolname=%s""", (username,)).fetchone()
+                if not role:
+                    raise SetupError(f"{label} database role was not found on the staging server.")
+                if any(role.values()):
+                    raise SetupError(f"{label} database role is not sufficiently restricted.")
+            print("SUCCESS: Both restricted roles exist and passed privilege checks.")
+        if args.preflight_only:
+            print("SUCCESS: Read-only Phase 8 preflight completed. No backup or migration performed.")
+            return 0
         step = "backup"
         base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share")
         backup = backup_database(cfg, dump, restore, base / "SalonePriceWatch" / "backups")
@@ -118,9 +153,18 @@ def main(argv=None):
         print("SUCCESS: Phase 8 private inbox migrated and grants restricted.")
         print("Next: configure Render inbox mode; keep WhatsApp webhook disabled until Meta setup.")
         return 0
+    except SetupError as exc:
+        print(f"STOP: {exc}")
+        return 1
     except (ValueError, KeyError, OSError, psycopg.Error, subprocess.CalledProcessError, EOFError):
         # Never print driver exceptions, URLs, output, credentials, or subprocess environment.
         print(f"STOP: Phase 8 {step} failed. No subsequent step was run.")
+        if step == "owner connection":
+            print("Check that the owner URL is the External Database URL, the password is current, and Render permits external connections.")
+        elif step == "prior migrations":
+            print("Check that the Phase 5 migration was applied to this staging database.")
+        elif step == "PostgreSQL tools":
+            print("Use --pg-bin to select the installed PostgreSQL bin directory.")
         return 1
     except KeyboardInterrupt:
         print("STOP: Setup interrupted. Check the backup folder and database migration state.")
