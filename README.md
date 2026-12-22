@@ -172,9 +172,13 @@ Keep official NPRA national pump rates separate from actual station quotes.
 
 ### Staging setup
 1. Back up and verify the staging database before applying the additive
-   migration. Run `python -m pricewatch.whatsapp_init` locally from this
-   branch and paste the staging owner external, operator and read-only public
-   database URLs at the hidden prompts. It checks distinct roles and grants.
+   migration. Run `python -m pricewatch.whatsapp_setup` locally from this branch. It
+   finds PostgreSQL backup utilities, prompts privately for the staging owner
+   external, restricted operator and read-only public URLs, creates a private
+   custom-format backup and reads the complete archive before migrating.
+   It checks distinct roles and grants. If autodetection fails, use
+   `--pg-bin "C:\\Program Files\\PostgreSQL\\19\\bin"` on Windows.
+   No Render or Meta credentials are written into the repository.
    Never paste database credentials into GitHub or a chat.
 2. Register an actual local field evidence source (public HTTPS domain) and
    obtain independent source approval for the methodology and sharing rights.
