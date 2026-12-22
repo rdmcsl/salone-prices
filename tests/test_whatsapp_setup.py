@@ -64,7 +64,7 @@ def test_preflight_only_does_not_backup_or_migrate(capsys):
     from pricewatch.whatsapp_setup import main
     conn = MagicMock()
     conn.execute.side_effect = [
-        MagicMock(fetchone=lambda: {"db": "pricewatch_staging", "username": "owner"}),
+        MagicMock(fetchone=lambda: {"database_matches": True, "login_matches": True, "role_matches": True}),
         MagicMock(fetchall=lambda: [{"version": i} for i in range(1, 5)]),
         MagicMock(fetchone=lambda: {"rolsuper": False}),
         MagicMock(fetchone=lambda: {"rolsuper": False}),
@@ -79,3 +79,16 @@ def test_preflight_only_does_not_backup_or_migrate(capsys):
         backup.assert_not_called()
         migrate.assert_not_called()
     assert "Read-only Phase 8 preflight completed" in capsys.readouterr().out
+
+
+def test_identity_mismatch_stops_without_echoing_owner(capsys):
+    from unittest.mock import MagicMock
+    from pricewatch.whatsapp_setup import check_identity
+    conn = MagicMock()
+    conn.execute.return_value.fetchone.return_value = {
+        "database_matches": True, "login_matches": True, "role_matches": False}
+    with pytest.raises(ValueError, match="Active role differs"):
+        check_identity(conn, "secret-owner-id")
+    output = capsys.readouterr().out
+    assert "Active database role: MISMATCH" in output
+    assert "secret-owner-id" not in output
