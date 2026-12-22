@@ -140,3 +140,75 @@ unchanged in the database for audit and historical preservation. Petrol,
 diesel and kerosene remain, with local quotes distinguished from national
 official rates.
 
+
+## Phase 8 — WhatsApp Business price intelligence (staging)
+
+This is an inbound-only, opt-in collector workflow for **Bo and Freetown**.
+It does not read existing personal chats or access message history. No staff
+website password is required for WhatsApp-only reporters. Register the real
+named market/station first using Phase 7 provisioning; enroll each consenting
+collector's Sierra Leone telephone using `pricewatch.field_admin enroll-whatsapp`
+with the site code, `--administrator admin`, `--orientation-complete` and
+`--consent-confirmed`. The owner CLI requires the staging owner DSN and the
+same secret staff phone key used in Render. Existing enrolled staff use
+`assign` instead of enrolling again. Do not rotate the phone key casually.
+
+Admin-only inbox: `/price-watch/portal/whatsapp`. Copy a registered site
+template and send it to the collector. They fill exact units and NLe values,
+leave unavailable quotes blank or N/A, and send it on Sunday (Sierra Leone
+time). Only a genuine Sunday observation date may be entered, never a future
+date. Manual paste requires the original collector's enrolled number; it
+does not use your forwarding number. Ordinary chats are not stored.
+The webhook receives structured text directly from the enrolled number.
+The system deduplicates normalized reports and provider message identifiers.
+It stores only structured quotes, opaque collector IDs, site/date, status and
+hashed identifiers, never message text, names or raw telephone numbers.
+The private inbox flags changes of 25% or more versus the most recent
+approved observation for that exact site/product, not a claim of falsity.
+A private intake administrator must supply an approved evidence URL and
+confirm it; then prices are pending, not public. A different authorized
+reviewer must review them. Only approved prices reach existing comparisons.
+Keep official NPRA national pump rates separate from actual station quotes.
+
+### Staging setup
+1. Back up and verify the staging database before applying the additive
+   migration. Run `python -m pricewatch.whatsapp_init` locally from this
+   branch and paste the staging owner external, operator and read-only public
+   database URLs at the hidden prompts. It checks distinct roles and grants.
+   Never paste database credentials into GitHub or a chat.
+2. Register an actual local field evidence source (public HTTPS domain) and
+   obtain independent source approval for the methodology and sharing rights.
+   Do not reuse WFP/NPRA as evidence of local staff quotes. The evidence must
+   genuinely document the dated named-site survey and be cleared for public
+   sharing; do not publish private WhatsApp messages or reporter phone numbers.
+3. Deploy the branch to staging only after tests and the migration pass.
+   Set `PRICEWATCH_WHATSAPP_INBOX=true`,
+   `PRICEWATCH_WHATSAPP_SOURCE_CODE=<approved field source code>`, retain
+   the existing `PRICEWATCH_STAFF_PHONE_KEY`, and initially set
+   `PRICEWATCH_WHATSAPP_WEBHOOK=false`. This enables manual intake.
+4. For automatic inbound reports, configure the official Meta WhatsApp
+   Business Platform, not an unofficial WhatsApp Web scraper. Use the
+   Meta developer portal and confirm that the desired number is eligible
+   for Business App coexistence or choose a dedicated business number.
+   Do not disconnect or migrate an existing number without understanding
+   the implications for the existing business account.
+5. Configure Render secrets `PRICEWATCH_WHATSAPP_APP_SECRET` (Meta app
+   secret), `PRICEWATCH_WHATSAPP_VERIFY_TOKEN` (your own random secret at
+   least 32 characters), `PRICEWATCH_WHATSAPP_PHONE_ID` (Meta numeric phone
+   number ID, **not** the phone number). Enable
+   `PRICEWATCH_WHATSAPP_WEBHOOK=true`. The HTTPS callback is
+   `https://salone-price-watch-staging.onrender.com/price-watch/whatsapp/webhook`.
+   Provide the same verify token in Meta, subscribe to the `messages`
+   field, and test from an enrolled staff number. POST bodies require the
+   official SHA-256 signature and intended destination ID; invalid signatures
+   are refused. Keep tokens private and do not share screenshots of secrets.
+6. Verify a report enters the private inbox only once; validate the evidence;
+   obtain independent review; then check the existing Bo/Freetown dashboard.
+
+Manual paste needs no Meta account credentials. Actual Meta onboarding,
+number eligibility, billing, webhook registration, and live deployment are
+not performed by this branch. This release accepts structured text only:
+photos, receipts, voice notes, unstructured messages, automated replies,
+reminders, and WhatsApp broadcasts are not implemented. Staff can send
+evidence separately to the administrator; never assume a quote is verified
+merely because it arrived through WhatsApp.
