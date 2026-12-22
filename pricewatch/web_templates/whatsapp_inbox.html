@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}WhatsApp intake | Salone Price Watch{% endblock %}
+{% block content %}
+<div class="page-head"><div><a href="{{ url_for('watch.portal') }}">← My workspace</a><h1>WhatsApp price inbox</h1><p>Private Sunday field reports for Bo and Freetown. No report is published automatically.</p></div><span class="pill">{{ "Webhook configured" if webhook else "Manual paste mode" }}</span></div>
+{% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
+<section class="card"><h2>Paste a received report</h2><p>Use the collector's registered telephone, not your receiving number. Only the parsed prices and opaque collector ID are saved.</p>
+<form method="post" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Collector telephone<input name="phone" type="tel" required maxlength="32" autocomplete="off" placeholder="+232…"></label>
+<label>WhatsApp report<textarea name="report" rows="12" maxlength="4096" required placeholder="SALONE PRICE WATCH 2027"></textarea></label>
+<button type="submit" class="primary">Validate and save privately</button></form></section>
+<section class="card"><h2>Reporting templates</h2><p>Copy the exact template for each assigned market or filling station. Replace the date, enter NLe prices and leave unavailable items blank or N/A. Do not include private information or unrelated text.</p>
+{% for t in templates %}<details><summary>{{ t.name }} · {{ t.code }}</summary><label>Copy this text<textarea readonly rows="10">{{ t.text }}</textarea></label></details>{% else %}<p>No named sites registered. Ask the owner to register a Bo or Freetown site.</p>{% endfor %}</section>
+<section class="card"><h2>Latest reports</h2><div class="table-wrap"><table><thead><tr><th>Sunday</th><th>Market</th><th>Items</th><th>Intake</th><th>Status</th><th>Action</th></tr></thead><tbody>{% for r in reports %}<tr><td>{{ r.observed_on }}</td><td>{{ r.market }}</td><td>{{ r["items"]|length }}</td><td>{{ r.via }}</td><td>{{ r.status }}</td><td><a href="{{ url_for('watch.whatsapp_report',identity=r.id) }}">Open report</a></td></tr>{% else %}<tr><td colspan="6">No reports received.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

@@ -7,6 +7,7 @@ from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from flask import Flask,jsonify,request,redirect,url_for
 from .web import configure
+from . import whatsapp
 
 STAGE_DATABASE="pricewatch_staging"
 FORBIDDEN_FLAGS=("ENABLE_OUTBOUND_MESSAGING","ENABLE_PRICE_ALERTS","ENABLE_LEGACY_COLLECTION")
@@ -27,6 +28,8 @@ def stage_config():
                 failures.append(key.lower()+"_staging_database")
         except (ValueError,psycopg.Error):
             failures.append(key.lower()+"_staging_database")
+    if whatsapp.enabled() and len(os.environ.get("PRICEWATCH_STAFF_PHONE_KEY",""))<32:failures.append("whatsapp_staff_key")
+    if os.environ.get("PRICEWATCH_WHATSAPP_WEBHOOK")=="true" and (not whatsapp.webhook_enabled() or not whatsapp.config_valid()):failures.append("whatsapp_webhook_config")
     if os.environ.get("PRICEWATCH_PUBLIC_LIVE")=="true":
         if os.environ.get("PRICEWATCH_DATABASE_URL")==os.environ.get("PRICEWATCH_PUBLIC_DATABASE_URL"):
             failures.append("distinct_public_db_identity")
@@ -66,6 +69,16 @@ def readiness():
             forbidden=("observation_delete","review_delete","users_insert")
             if not all(permissions[k] for k in required) or any(permissions[k] for k in forbidden):
                 failed.append("operator_grants")
+            if whatsapp.enabled():
+                if 5 not in {v["version"] for v in versions}:failed.append("whatsapp_migration")
+                else:
+                    wa=conn.execute("""SELECT
+                        has_table_privilege(current_user,'pricewatch.whatsapp_intake','SELECT') AS rd,
+                        has_table_privilege(current_user,'pricewatch.whatsapp_intake','INSERT') AS ins,
+                        has_column_privilege(current_user,'pricewatch.whatsapp_intake','status','UPDATE') AS upd,
+                        has_table_privilege(current_user,'pricewatch.whatsapp_intake','DELETE') AS del,
+                        has_column_privilege(current_user,'pricewatch.whatsapp_intake','items','UPDATE') AS edit""").fetchone()
+                    if not (wa["rd"] and wa["ins"] and wa["upd"]) or wa["del"] or wa["edit"]:failed.append("whatsapp_grants")
             operator=user["username"] if user else None
         if os.environ.get("PRICEWATCH_PUBLIC_LIVE")=="true":
             with psycopg.connect(os.environ["PRICEWATCH_PUBLIC_DATABASE_URL"],row_factory=dict_row,connect_timeout=5,
@@ -84,6 +97,9 @@ def readiness():
                   has_table_privilege(current_user,'pricewatch.portal_login_attempts','SELECT') AS login_read""").fetchone()
                 if not perms["view_read"] or any(perms[k] for k in ("raw_read","user_read","reviews_read","leads_read","assignments_read","source_reviews_read","audit_read","login_read")):
                     failed.append("public_grants")
+                if conn.execute("SELECT to_regclass('pricewatch.whatsapp_intake') IS NOT NULL AS present").fetchone()["present"]:
+                    if conn.execute("SELECT has_any_column_privilege(current_user,'pricewatch.whatsapp_intake','SELECT,INSERT,UPDATE') OR has_table_privilege(current_user,'pricewatch.whatsapp_intake','DELETE') AS exposed").fetchone()["exposed"]:
+                        failed.append("whatsapp_public_grants")
                 conn.execute("SELECT 1 FROM pricewatch.public_quotes LIMIT 1").fetchall()
     except (psycopg.Error,ValueError):
         failed.append("database_or_migration")
@@ -128,4 +144,5 @@ def create_app():
     return app
 
 app=create_app()
+
 
