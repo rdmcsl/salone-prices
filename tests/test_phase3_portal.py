@@ -194,7 +194,7 @@ def test_named_sunday_staff_login_and_public_fuel_comparison(db,monkeypatch):
     pilot.migrate(db)
     pilot.verify_source(db,"institution","reviewer01","approved","test survey methodology",True,True)
     bo=field_admin.register_site(db,"bo","test-station","Test Bo station","station")
-    ft=field_admin.register_site(db,"kenema","test-station","Test Kenema station","station")
+    ft=field_admin.register_site(db,"freetown","test-station","Test Freetown station","station")
     for phone,site,amount in [("076123456",bo,"42"),("077123456",ft,"40")]:
         alias=field_admin.enroll(db,phone,TEST_PASSWORD,site,"admin01")
         client=app.test_client()
@@ -218,10 +218,28 @@ def test_named_sunday_staff_login_and_public_fuel_comparison(db,monkeypatch):
     public=app.test_client()
     home=get(public,"/?category=Fuel")
     assert home.status_code==200
-    assert b"Test Bo station" in home.data and b"Test Kenema station" in home.data
+    assert b"Test Bo station" in home.data and b"Test Freetown station" in home.data
     assert b"+5.0%" in home.data and b"+2.00" in home.data
-    assert b"Bo vs Kenema" in home.data and b"Fuel oil" not in home.data
+    assert b"Bo vs Freetown" in home.data and b"Fuel oil" not in home.data
     assert b"076123456" not in home.data and b"077123456" not in home.data
     exported=get(public,"/api/comparison.csv?category=Fuel")
     assert exported.status_code==200 and bo.encode() in exported.data and ft.encode() in exported.data
 
+
+
+def test_public_comparison_and_history_exclude_kenema(monkeypatch):
+    from pricewatch import web
+    def row(market, name, amount):
+        return dict(product_code="petrol-l",commodity="Petrol",market_code=market,
+                    market=name,district=name,price_type="retail",category="Fuel",
+                    unit="litre",date="2026-12-20",price_nle=amount,source_count=1,
+                    sources=[dict(source_name="Test source",source_url="https://example.org/report")])
+    rows=[row("bo-site-test","Test Bo market",42),row("freetown","Freetown",40),
+          row("kenema","Kenema",99),row("kenema-site-test","Test Kenema site",99)]
+    monkeypatch.setattr(web,"get_snapshot",lambda:dict(as_of="2026-12-21",currency="SLE",current=rows,historical=[],history=rows))
+    client=app.test_client()
+    assert b"Kenema" not in get(client,"/?category=Fuel").data
+    assert b"Kenema" not in get(client,"/history/").data
+    assert b"Kenema" not in get(client,"/api/comparison.csv?category=Fuel").data
+    assert b"Kenema" not in get(client,"/api/prices.csv").data
+    assert {r["market_code"] for r in get(client,"/api/prices").json["history"]}=={"bo-site-test","freetown"}
