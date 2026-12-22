@@ -35,6 +35,7 @@ def test_backup_verifies_without_passing_password_as_argument(tmp_path):
     assert len(calls) == 3
     assert calls[0][1]["PGPASSWORD"] == "secret"
     assert calls[0][1]["PGDATABASE"] == "pricewatch_staging"
+    assert calls[0][0][calls[0][0].index("--role")+1] == "owner"
     assert "--list" in calls[1][0] and "--file" in calls[2][0]
     assert all("secret" not in " ".join(args) for args, env in calls)
     assert all("PGPASSWORD" not in env for args, env in calls[1:])
@@ -65,6 +66,7 @@ def test_preflight_only_does_not_backup_or_migrate(capsys):
     conn = MagicMock()
     conn.execute.side_effect = [
         MagicMock(fetchone=lambda: {"database_matches": True, "login_matches": True, "role_matches": True}),
+        MagicMock(fetchone=lambda: {"database_owner": True, "schema_create": True}),
         MagicMock(fetchall=lambda: [{"version": i} for i in range(1, 5)]),
         MagicMock(fetchone=lambda: {"rolsuper": False}),
         MagicMock(fetchone=lambda: {"rolsuper": False}),
@@ -87,8 +89,35 @@ def test_identity_mismatch_stops_without_echoing_owner(capsys):
     conn = MagicMock()
     conn.execute.return_value.fetchone.return_value = {
         "database_matches": True, "login_matches": True, "role_matches": False}
-    with pytest.raises(ValueError, match="Active role differs"):
+    with pytest.raises(ValueError, match="Could not select"):
         check_identity(conn, "secret-owner-id")
     output = capsys.readouterr().out
     assert "Active database role: MISMATCH" in output
     assert "secret-owner-id" not in output
+
+
+def test_identity_restores_owner_for_this_session_only(capsys):
+    from unittest.mock import MagicMock
+    from pricewatch.whatsapp_setup import check_identity
+    conn = MagicMock()
+    conn.execute.side_effect = [
+        MagicMock(fetchone=lambda: {"database_matches": True, "login_matches": True, "role_matches": False}),
+        MagicMock(),
+        MagicMock(fetchone=lambda: {"database_matches": True, "login_matches": True, "role_matches": True}),
+        MagicMock(fetchone=lambda: {"database_owner": True, "schema_create": True}),
+    ]
+    check_identity(conn, "owner")
+    assert conn.execute.call_args_list[1].args == ("SET ROLE NONE",)
+    assert "Staging owner privileges confirmed" in capsys.readouterr().out
+
+
+def test_identity_refuses_non_owner():
+    from unittest.mock import MagicMock
+    from pricewatch.whatsapp_setup import check_identity
+    conn = MagicMock()
+    conn.execute.side_effect = [
+        MagicMock(fetchone=lambda: {"database_matches": True, "login_matches": True, "role_matches": True}),
+        MagicMock(fetchone=lambda: {"database_owner": False, "schema_create": True}),
+    ]
+    with pytest.raises(ValueError, match="lacks staging ownership"):
+        check_identity(conn, "owner")
