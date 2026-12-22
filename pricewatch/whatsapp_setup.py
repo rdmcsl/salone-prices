@@ -49,6 +49,25 @@ def parse_roles(owner, operator, public):
                 password=cfg["password"], dbname=DB), configs[1]["user"], configs[2]["user"]
 
 
+def check_identity(conn, username):
+    # Compare on the database server rather than relying on Python comparison
+    # of PostgreSQL name-typed values. No private identity strings are printed.
+    identity = conn.execute("""SELECT
+        current_database()::text = %s AS database_matches,
+        session_user::text = %s AS login_matches,
+        current_user::text = %s AS role_matches""", (DB, username, username)).fetchone()
+    for key, label in (("database_matches", "Staging database name"),
+                       ("login_matches", "Authenticated owner login"),
+                       ("role_matches", "Active database role")):
+        print(f"CHECK: {label}: {'MATCH' if identity and identity[key] is True else 'MISMATCH'}")
+    if not identity or identity["database_matches"] is not True:
+        raise SetupError("Connected database is not pricewatch_staging. Verify the Render owner URL.")
+    if identity["login_matches"] is not True:
+        raise SetupError("Authenticated login differs from the owner URL. Verify the Render owner URL.")
+    if identity["role_matches"] is not True:
+        raise SetupError("Active role differs from the owner URL. Check role configuration before migration.")
+
+
 def postgres_tools(bin_dir=None):
     suffix = ".exe" if os.name == "nt" else ""
     candidates = []
@@ -118,9 +137,7 @@ def main(argv=None):
         with psycopg.connect(**cfg, sslmode="require", connect_timeout=15,
                              row_factory=dict_row) as conn:
             step = "staging identity"
-            identity = conn.execute("SELECT current_database() AS db, current_user AS username").fetchone()
-            if identity != {"db": DB, "username": cfg["user"]}:
-                raise SetupError("Wrong database identity")
+            check_identity(conn, cfg["user"])
             print("SUCCESS: Owner connection and staging identity confirmed.")
             step = "prior migrations"
             versions = {r["version"] for r in conn.execute(
@@ -149,6 +166,7 @@ def main(argv=None):
         step = "migration"
         with psycopg.connect(**cfg, sslmode="require", connect_timeout=15,
                              row_factory=dict_row) as conn:
+            check_identity(conn, cfg["user"])
             migrate(conn, operator, public)
         print("SUCCESS: Phase 8 private inbox migrated and grants restricted.")
         print("Next: configure Render inbox mode; keep WhatsApp webhook disabled until Meta setup.")
