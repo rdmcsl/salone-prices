@@ -39,10 +39,11 @@ def add_source(conn, source_code, name, host):
     conn.execute("INSERT INTO pricewatch.sources(code,name,host) VALUES (%s,%s,%s)",
                  (source_code, name.strip(), host))
 
-def ingest(conn, rows, submitter, asof):
+def ingest(conn, rows, submitter, asof, return_ids=False):
     from . import pilot, field
     submitter = actor(submitter)
     inserted, duplicates = 0, 0
+    ids=[]
     with conn.transaction():
         for index, row in enumerate(rows, 2):
             try:
@@ -63,20 +64,24 @@ def ingest(conn, rows, submitter, asof):
                         raise ValueError("reporter has no active pilot market assignment")
                     if not pilot.eligible_source(conn,r["source_code"]):
                         raise ValueError("source has not passed pilot due diligence")
-                count = conn.execute("""
+                inserted_row = conn.execute("""
                   INSERT INTO pricewatch.observations
                   (observed_on,product_code,market_code,source_code,evidence_url,price_type,
                    original_currency,original_price,price_sle,fingerprint,submitted_by,supersedes_id)
                   VALUES (%(observed_on)s,%(product_code)s,%(market_code)s,%(source_code)s,
                    %(evidence_url)s,%(price_type)s,%(original_currency)s,%(original_price)s,
                    %(price_sle)s,%(fingerprint)s,%(submitted_by)s,%(supersedes_id)s)
-                  ON CONFLICT (fingerprint) DO NOTHING
-                """, dict(r, submitted_by=submitter)).rowcount
+                  ON CONFLICT (fingerprint) DO NOTHING RETURNING id
+                """, dict(r, submitted_by=submitter)).fetchone()
+                count=int(inserted_row is not None)
+                if inserted_row:ids.append(inserted_row["id"])
                 inserted += count
                 duplicates += 1-count
             except (ValueError, psycopg.IntegrityError) as exc:
                 raise ValueError(f"CSV row {index} rejected; entire import rolled back") from exc
-    return {"inserted_pending": inserted, "duplicates_skipped": duplicates}
+    result={"inserted_pending": inserted, "duplicates_skipped": duplicates}
+    if return_ids:result["inserted_ids"]=ids
+    return result
 
 def pending(conn):
     return conn.execute("""SELECT id, observed_on,product_code,market_code,source_code,
@@ -96,6 +101,12 @@ def review(conn, observation_id, decision, reviewer, reason):
             raise ValueError("only pending observations may be reviewed")
         if row["submitted_by"].casefold() == reviewer.casefold():
             raise ValueError("reviewer must differ from submitter")
+        # Enforce independent review even if WhatsApp is later disabled.
+        if conn.execute("SELECT to_regclass('pricewatch.whatsapp_intake') IS NOT NULL AS ready").fetchone()["ready"]:
+            if conn.execute("""SELECT 1 FROM pricewatch.whatsapp_intake
+                WHERE %s=ANY(observation_ids) AND (imported_by=%s OR handled_by=%s)""",
+                (observation_id,reviewer,reviewer)).fetchone():
+                raise ValueError("WhatsApp transcriber cannot review their own intake")
         if pilot.enabled():
             pilot.account(conn,reviewer,("reviewer","admin"))
         if decision == "approved":
@@ -141,4 +152,5 @@ def save_leads(conn, leads):
             conn.execute("""INSERT INTO pricewatch.research_leads(url,title) VALUES (%s,%s)
                     ON CONFLICT (url) DO UPDATE SET last_seen_at=now(),title=EXCLUDED.title""",
                     (url,title[:300]))
+
 
