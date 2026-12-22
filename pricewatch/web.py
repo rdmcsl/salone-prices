@@ -12,6 +12,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from . import store,portal_accounts,pilot
 from .model import report,code
 from .catalog import DISTRICTS, MARKETS
+from .comparison import comparison, sponsor_link
 
 bp=Blueprint("watch",__name__,url_prefix="/price-watch",template_folder="web_templates",
              static_folder="web_static",static_url_path="/assets")
@@ -148,7 +149,40 @@ def get_snapshot():
 
 @bp.get("/")
 def home():
+    error = False
+    try:
+        snapshot = get_snapshot()
+    except (OSError, ValueError, psycopg.Error):
+        snapshot = {"history": []}
+        error = True
+    data = comparison(snapshot, request.args.get("category", "Food"),
+                      request.args.get("date"), request.args.get("product"))
+    response = make_response(render_template("comparison.html", data=data, unavailable=error,
+                      sponsor=sponsor_link(os.environ.get("PRICEWATCH_SPONSOR_URL", ""))), 503 if error else 200)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+@bp.get("/history/")
+def history():
     return render_template("public.html",districts=DISTRICTS)
+
+@bp.get("/api/comparison.csv")
+def comparison_csv():
+    try:
+        data = comparison(get_snapshot(), request.args.get("category", "Food"), request.args.get("date"))
+    except (OSError, ValueError, psycopg.Error):
+        return jsonify(error="Verified prices temporarily unavailable"),503
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["observation_date","product","unit","city","price_nle","status","sources"])
+    for row in data["rows"]:
+        for city, name in data["cities"]:
+            q = row["cells"][city]
+            writer.writerow([data["selected"] or "",row["name"],row["unit"],name,
+                             str(q["value"]) if q else "", "verified" if q else "missing",
+                             " | ".join(s["source_url"] for s in q["sources"]) if q else ""])
+    return Response(buf.getvalue(),mimetype="text/csv",
+                    headers={"Content-Disposition":"attachment; filename=salone-market-comparison.csv"})
 
 @bp.get("/api/prices")
 def prices():
@@ -301,4 +335,5 @@ def pilot_status():
             sources=conn.execute("SELECT code,name,enabled,decision,reviewed_at FROM pricewatch.pilot_source_status ORDER BY name").fetchall()
         return render_template("pilot_status.html",summary=summary,sources=sources)
     except psycopg.Error:abort(503)
+
 
