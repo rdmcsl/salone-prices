@@ -1,6 +1,7 @@
 """Owner-only provisioning for named survey sites and telephone sign-in staff."""
 import argparse
 import getpass
+import secrets
 import psycopg
 from . import field, store, pilot, portal_accounts
 
@@ -32,9 +33,9 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
     a=sub.add_parser("site"); a.add_argument("city",choices=field.CITY_DISTRICTS); a.add_argument("slug"); a.add_argument("name"); a.add_argument("kind",choices=field.SITE_TYPES)
-    for cmd in ("enroll","assign","reset","disable","enable"):
+    for cmd in ("enroll","enroll-whatsapp","assign","reset","disable","enable"):
         a=sub.add_parser(cmd)
-        if cmd in ("enroll","assign"):
+        if cmd in ("enroll","enroll-whatsapp","assign"):
             a.add_argument("site"); a.add_argument("--administrator",required=True)
             a.add_argument("--orientation-complete",action="store_true")
             a.add_argument("--consent-confirmed",action="store_true")
@@ -46,9 +47,11 @@ def main(argv=None):
             else:
                 phone=getpass.getpass("Registered Sierra Leone staff telephone: ")
                 alias=field.phone_alias(phone)
-                if args.cmd in ("enroll","assign") and not (args.orientation_complete and args.consent_confirmed):
+                if args.cmd in ("enroll","enroll-whatsapp","assign") and not (args.orientation_complete and args.consent_confirmed):
                     raise ValueError("Orientation and consent required")
-                if args.cmd in ("enroll","reset"):
+                if args.cmd=="enroll-whatsapp":
+                    enroll(conn,phone,secrets.token_urlsafe(48),args.site,args.administrator)
+                elif args.cmd in ("enroll","reset"):
                     pw=getpass.getpass("Staff password (12+ characters): ")
                     if pw!=getpass.getpass("Repeat password: "): raise ValueError("Passwords differ")
                     if args.cmd=="enroll":
@@ -67,3 +70,4 @@ def main(argv=None):
     return 0
 
 if __name__=="__main__": raise SystemExit(main())
+
