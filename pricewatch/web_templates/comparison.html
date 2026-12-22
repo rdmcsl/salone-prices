@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Bo, Freetown & Kenema | Salone Price Watch{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('watch.static',filename='comparison.css') }}">{% endblock %}
+{% block content %}
+<section class="market-hero">
+  <div><p class="market-kicker">SIERRA LEONE / MARKET INTELLIGENCE</p><h1>Know where your<br>money goes.</h1><p>Compare everyday prices across Bo, Freetown and Kenema — with evidence behind every quote.</p>
+    <div class="market-actions"><a class="market-button bright" href="#compare">Compare prices</a><a class="market-button ghost" href="{{ url_for('watch.history') }}">Explore price history</a></div>
+  </div>
+  <aside class="hero-summary"><span>Verified city retail coverage</span><strong>{{ data.total }}</strong><span>quotes for selected date & category</span><hr><span>{{ data.selected or "Awaiting verified data" }}</span><b>{% if unavailable %}Data service unavailable{% elif data.age is none %}No city observations{% elif data.age > 6 %}Historical observations · {{ data.age }} days old{% else %}Within the latest 7 days{% endif %}</b></aside>
+</section>
+{% if unavailable %}<div class="market-alert" role="alert">The verified-price service is temporarily unavailable. No prices are being estimated. Please try again later.</div>{% elif data.age is none or data.age > 6 %}<div class="market-alert"><strong>No fresh prices for this selection.</strong> {% if data.selected %}Showing approved observations dated {{ data.selected }}, not today's retail prices. {% endif %}Missing quotes are not zero and never enter the comparison.</div>{% endif %}
+<section id="compare" class="market-section">
+  <div class="market-section-heading"><div><h2>Market price index</h2><p>Freetown = 100 · same-day matched retail basket · not official CPI</p></div><a class="market-button plain" href="{{ url_for('watch.comparison_csv',category=data.category,date=data.selected) }}">Download CSV ↓</a></div>
+  <form method="get" action="{{ url_for('watch.home') }}#compare" class="market-filters">
+    <label>Category<select name="category">{% for c in data.categories %}<option{% if c == data.category %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+    <label>Observation date<select name="date"><option value="">Latest available in category</option>{% for d in data.dates %}<option value="{{ d }}"{% if d == data.selected %} selected{% endif %}>{{ d }}</option>{% endfor %}</select></label>
+    <label>Spotlight product<select name="product">{% for r in data.rows %}<option value="{{ r.code }}"{% if data.featured and r.code == data.featured.code %} selected{% endif %}>{{ r.name }} / {{ r.unit }}</option>{% endfor %}</select></label>
+    <button class="market-button dark" type="submit">Update comparison</button>
+  </form>
+  <div class="city-grid">{% for idx in data.indices %}
+    <article class="city-card {{ idx.code }}">
+      <div class="city-top"><span class="city-dot"></span><h3>{{ idx.name }}</h3><span class="city-coverage">{{ idx.count }}/{{ data.rows|length }} products</span></div>
+      {% if idx.index is not none %}<div class="index-value">{{ idx.index }}</div><span class="index-caption">{% if idx.code == "freetown" %}Reference index{% else %}{{ idx.change }} vs Freetown{% endif %}</span>
+      {% else %}<div class="index-value missing-index">—</div><span class="index-caption">Insufficient verified matches</span>{% endif %}
+      <div class="coverage-track"><meter min="0" max="{{ data.rows|length or 1 }}" value="{{ idx.count }}" aria-label="{{ idx.name }} product coverage"></meter></div>
+      <small>{{ idx.matched }} matched product(s) with Freetown</small>
+    </article>{% endfor %}</div>
+  <p class="index-note">Each non-reference index averages the price ratios for products shared with Freetown on this date (minimum {{ data.min_basket }}). Baskets can differ between cities, so compare each index to 100, not to each other.</p>
+</section>
+{% if data.featured %}<section class="spotlight market-panel">
+  <div><p class="panel-kicker">Product spotlight</p><h2>{{ data.featured.name }}</h2><p>New Leones per {{ data.featured.unit }} · {{ data.selected or "No observation date" }}</p>
+    <div class="spotlight-bars">{% for city,name in data.cities %}{% set q=data.featured.cells[city] %}<div class="spotlight-row {{ city }}"><span>{{ name }}</span><div>{% if q %}<meter min="0" max="{{ data.featured.maximum }}" value="{{ q.value }}" aria-label="{{ name }} {{ q.price }} NLe"></meter>{% else %}<span class="no-bar">Not verified</span>{% endif %}</div><strong>{% if q %}NLe {{ q.price }}{% else %}—{% endif %}</strong></div>{% endfor %}</div>
+  </div><aside class="spotlight-gap"><span>Bo vs Freetown</span><strong>{{ data.featured.bo_ft }}</strong><span>Bo vs Kenema</span><strong>{{ data.featured.bo_kn }}</strong><span>Kenema vs Freetown</span><strong>{{ data.featured.kn_ft }}</strong><small>% difference in the first city's price relative to the second.</small></aside>
+</section>{% endif %}
+<section class="market-panel market-table">
+  <div class="market-section-heading"><div><h2>Every product. Three cities.</h2><p>Retail quotes in NLe · {{ data.selected or "No observation date" }}</p></div><label class="search-label">Find a product<input id="product-search" type="search" placeholder="Rice, onions, palm oil…"></label></div>
+  <div class="compare-scroll" tabindex="0" role="region" aria-label="Commodity price comparison table"><table>
+    <thead><tr><th scope="col">Commodity / unit</th>{% for city,name in data.cities %}<th scope="col" class="{{ city }}">{{ name }}</th>{% endfor %}<th scope="col">Bo vs Freetown</th><th scope="col">Bo vs Kenema</th><th scope="col">Kenema vs Freetown</th></tr></thead>
+    <tbody>{% for row in data.rows %}<tr class="product-row"><th scope="row">{{ row.name }}<small>per {{ row.unit }}</small></th>{% for city,name in data.cities %}{% set q=row.cells[city] %}<td>{% if q %}<strong class="quote-price">NLe {{ q.price }}</strong><small>{{ q.date }}</small><small>7-day change: {{ row.weekly[city] }}</small><details><summary>Source{% if q.sources|length > 1 %}s ({{ q.sources|length }}){% endif %}</summary>{% for s in q.sources %}<a href="{{ s.source_url }}" rel="noopener noreferrer" target="_blank">{{ s.source_name }} ↗</a>{% endfor %}</details>{% else %}<span class="missing-quote">—</span><small>Not verified</small>{% endif %}</td>{% endfor %}<td>{{ row.bo_ft }}</td><td>{{ row.bo_kn }}</td><td>{{ row.kn_ft }}</td></tr>{% endfor %}</tbody>
+  </table></div><p id="search-status" class="index-note" role="status"></p><p class="index-note">Weekly change compares the exact same product, city and unit against {{ data.previous or "the prior observation week" }} (seven days earlier). No matching quote means —. Scroll horizontally for all comparisons.</p>
+</section>
+<section class="market-section">
+  <div class="market-section-heading"><div><h2>Official petroleum rates</h2><p>National schedule · not local filling-station quotes</p></div></div>
+  {% if data.national %}<div class="fuel-grid">{% for q in data.national %}<article class="fuel-card"><span>{{ q.name }}</span><strong>NLe {{ q.price }}</strong><small>per {{ q.unit }} · effective {{ q.date }}</small><div>{% for s in q.sources %}<a href="{{ s.source_url }}" target="_blank" rel="noopener noreferrer">{{ s.source_name }} ↗</a>{% endfor %}</div></article>{% endfor %}</div>{% else %}<p>No verified official petroleum rates available.</p>{% endif %}
+</section>
+<section class="share-panel"><div><h2>Help Sierra Leone shop smarter.</h2><p>Share the source-dated comparison with your community, or export it for your own reporting.</p></div><div class="market-actions"><button id="copy-report" class="market-button bright" type="button" data-date="{{ data.selected or 'No verified date' }}">Copy report link</button><button id="whatsapp-report" class="market-button ghost" type="button">Share on WhatsApp</button>{% if sponsor %}<a class="market-button ghost" href="{{ sponsor }}" rel="noopener noreferrer">Partner with us</a>{% endif %}</div><p id="share-status" role="status"></p></section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('watch.static',filename='comparison.js') }}" defer></script>{% endblock %}
