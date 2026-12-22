@@ -40,13 +40,14 @@ def add_source(conn, source_code, name, host):
                  (source_code, name.strip(), host))
 
 def ingest(conn, rows, submitter, asof):
-    from . import pilot
+    from . import pilot, field
     submitter = actor(submitter)
     inserted, duplicates = 0, 0
     with conn.transaction():
         for index, row in enumerate(rows, 2):
             try:
                 r = validate(row, asof)
+                field.validate_field_quote(submitter, r["market_code"], r["observed_on"], r["price_type"])
                 product = conn.execute("SELECT unit FROM pricewatch.products WHERE code=%s",
                                        (r["product_code"],)).fetchone()
                 if not product or product["unit"] != r["unit"]:
@@ -57,7 +58,7 @@ def ingest(conn, rows, submitter, asof):
                                    (r["source_code"],)).fetchone()
                 if not src or not src["enabled"] or src["host"] != r["host"]:
                     raise ValueError("source not registered or evidence host mismatch")
-                if pilot.enabled():
+                if pilot.enabled() or field.staff(submitter) or field.site_city(r["market_code"]):
                     if not pilot.assigned(conn,submitter,r["market_code"]):
                         raise ValueError("reporter has no active pilot market assignment")
                     if not pilot.eligible_source(conn,r["source_code"]):
@@ -140,3 +141,4 @@ def save_leads(conn, leads):
             conn.execute("""INSERT INTO pricewatch.research_leads(url,title) VALUES (%s,%s)
                     ON CONFLICT (url) DO UPDATE SET last_seen_at=now(),title=EXCLUDED.title""",
                     (url,title[:300]))
+
