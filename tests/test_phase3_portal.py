@@ -243,3 +243,62 @@ def test_public_comparison_and_history_exclude_kenema(monkeypatch):
     assert b"Kenema" not in get(client,"/api/comparison.csv?category=Fuel").data
     assert b"Kenema" not in get(client,"/api/prices.csv").data
     assert {r["market_code"] for r in get(client,"/api/prices").json["history"]}=={"bo-site-test","freetown"}
+
+
+
+def test_whatsapp_private_queue_to_independent_review(db,monkeypatch):
+    import hashlib,hmac
+    from pricewatch import pilot,field,field_admin,whatsapp,whatsapp_init
+    from test_whatsapp import payload,KEY,PHONE
+    pilot.migrate(db)
+    db.execute("INSERT INTO pricewatch.schema_version(version) VALUES (4) ON CONFLICT DO NOTHING")
+    db.execute("CREATE ROLE wa_test_operator NOLOGIN")
+    db.execute("CREATE ROLE wa_test_public NOLOGIN")
+    try:
+        whatsapp_init.migrate(db,"wa_test_operator","wa_test_public",test=True)
+        whatsapp_init.migrate(db,"wa_test_operator","wa_test_public",test=True)
+        assert not db.execute("SELECT has_table_privilege('wa_test_public','pricewatch.whatsapp_intake','SELECT') AS allowed").fetchone()["allowed"]
+        assert not db.execute("SELECT has_column_privilege('wa_test_operator','pricewatch.whatsapp_intake','items','UPDATE') AS allowed").fetchone()["allowed"]
+        monkeypatch.setenv("PRICEWATCH_STAFF_PHONE_KEY",KEY)
+        monkeypatch.setenv("PRICEWATCH_WHATSAPP_INBOX","true")
+        monkeypatch.setenv("PRICEWATCH_WHATSAPP_WEBHOOK","true")
+        monkeypatch.setenv("PRICEWATCH_WHATSAPP_PHONE_ID","12345678")
+        monkeypatch.setenv("PRICEWATCH_WHATSAPP_APP_SECRET","s"*40)
+        monkeypatch.setenv("PRICEWATCH_WHATSAPP_VERIFY_TOKEN","t"*40)
+        monkeypatch.setenv("PRICEWATCH_WHATSAPP_SOURCE_CODE","institution")
+        pilot.verify_source(db,"institution","reviewer01","approved","Test evidence",True,True)
+        site=field_admin.register_site(db,"bo","test","Test market","market")
+        field_admin.enroll(db,PHONE,TEST_PASSWORD,site,"admin01")
+        day=field.latest_sunday(field.today_sl()).isoformat()
+        body=f"{whatsapp.HEADER}\nDate: {day}\nSite: {site}\nCurrency: NLE\nPetrol (litre): 40"
+        admin=app.test_client(); public=app.test_client()
+        assert login(admin,"admin01").status_code==302
+        page=get(admin,"/portal/whatsapp")
+        assert page.status_code==200
+        assert post(admin,"/portal/whatsapp",dict(csrf_token=token(page),phone=PHONE,report=body)).status_code==302
+        assert post(admin,"/portal/whatsapp",dict(csrf_token=token(page),phone=PHONE,report=body)).status_code==302
+        assert PHONE.encode() not in get(admin,"/portal/whatsapp").data
+        assert get(public,"/portal/whatsapp").status_code==302
+        path=PREFIX+"/whatsapp/webhook"
+        response=public.get(path,base_url=BASE,query_string={"hub.mode":"subscribe","hub.verify_token":"t"*40,"hub.challenge":"123"})
+        assert response.status_code==200 and response.data==b"123"
+        raw=json.dumps(payload(body)).encode()
+        sig="sha256="+hmac.new(b"s"*40,raw,hashlib.sha256).hexdigest()
+        assert public.post(path,base_url=BASE,data=raw).status_code==403
+        assert public.post(path,base_url=BASE,data=raw,headers={"X-Hub-Signature-256":sig}).status_code==200
+        rows=db.execute("SELECT id,status FROM pricewatch.whatsapp_intake").fetchall()
+        assert len(rows)==1 and rows[0]["status"]=="queued"
+        assert not store.pending(db)
+        detail="/portal/whatsapp/"+rows[0]["id"]
+        page=get(admin,detail)
+        assert page.status_code==200
+        assert post(admin,detail,dict(csrf_token=token(page),source_url="https://example.org/test-survey",action="submit",confirm="yes")).status_code==302
+        obs=store.pending(db)
+        assert len(obs)==1
+        with pytest.raises(ValueError,match="transcriber"):
+            store.review(db,obs[0]["id"],"approved","admin01","Self review")
+        store.review(db,obs[0]["id"],"approved","reviewer01","Independent review")
+        assert db.execute("SELECT status FROM pricewatch.observations WHERE id=%s",(obs[0]["id"],)).fetchone()["status"]=="approved"
+    finally:
+        db.execute("DROP OWNED BY wa_test_operator,wa_test_public")
+        db.execute("DROP ROLE wa_test_operator,wa_test_public")
