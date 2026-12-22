@@ -1,0 +1,102 @@
+"""Comparable market-day retail quotes; national official schedules are separate."""
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+from urllib.parse import urlsplit
+
+from .catalog import PRODUCTS
+from .model import url_host
+
+CITIES = (("bo", "Bo"), ("freetown", "Freetown"), ("kenema", "Kenema"))
+CATEGORIES = ("Food", "Fuel", "Construction", "All")
+MIN_BASKET = 3
+CATALOG = {code: (name, category, unit) for code, name, category, unit in PRODUCTS}
+
+
+def money(value):
+    return f"{value:,.2f}" if value == value.quantize(Decimal(".01")) else f"{value:,.6f}".rstrip("0")
+
+
+def difference(a, b):
+    """A relative to B; no inference if either quote is missing."""
+    return (a["value"] / b["value"] - 1) * 100 if a and b else None
+
+
+def percent(value):
+    return f"{value:+.1f}%" if value is not None else "—"
+
+
+def sponsor_link(value):
+    try:
+        p = urlsplit(value)
+        if p.scheme == "https" and p.hostname and not p.username and not p.password and not any(c.isspace() or ord(c) < 32 or c == "\\" for c in value):
+            return value
+    except ValueError:
+        pass
+    return None
+
+
+def comparison(snapshot, category="Food", selected_date=None, product=None):
+    category = category if category in CATEGORIES else "Food"
+    asof = date.fromisoformat(snapshot["as_of"]) if snapshot.get("as_of") else None
+    quotes, national = {}, {}
+    dates = set()
+    products = [p for p in PRODUCTS if category == "All" or p[2] == category]
+    codes = {p[0] for p in products}
+    for r in snapshot.get("history", []):
+        try:
+            code, city, typ = r["product_code"], r["market_code"], r["price_type"]
+            name, cat, unit = CATALOG[code]
+            day = date.fromisoformat(r["date"])
+            value = Decimal(str(r["price_nle"]))
+            if not asof or day > asof or unit != r["unit"] or cat != r["category"] or not value.is_finite() or not 0 < value < Decimal("1e14"):
+                continue
+            sources = []
+            for s in r["sources"]:
+                try:
+                    url_host(s["source_url"])
+                    sources.append({"source_name": s["source_name"], "source_url": s["source_url"]})
+                except (KeyError, ValueError, TypeError):
+                    continue
+            if not sources:
+                continue
+            quote = dict(value=value, price=money(value), date=day.isoformat(), sources=sources,
+                         name=name, unit=unit, age=(asof-day).days)
+            if city == "national" and typ == "official" and cat == "Fuel":
+                if code not in national or national[code]["date"] < quote["date"]:
+                    national[code] = quote
+            elif city in dict(CITIES) and typ == "retail" and code in codes:
+                dates.add(day.isoformat())
+                quotes[(code, city, day.isoformat())] = quote
+        except (KeyError, ValueError, TypeError, InvalidOperation):
+            continue
+    days = sorted(dates, reverse=True)
+    selected = selected_date if selected_date in dates else (days[0] if days else None)
+    previous = (date.fromisoformat(selected)-timedelta(days=7)).isoformat() if selected else None
+    rows = []
+    for code, name, cat, unit in products:
+        cells = {city: quotes.get((code, city, selected)) for city, _ in CITIES}
+        changes = {city: percent(difference(cells[city], quotes.get((code, city, previous)))) for city, _ in CITIES}
+        maximum = max([q["value"] for q in cells.values() if q] or [Decimal(1)])
+        rows.append(dict(code=code, name=name, category=cat, unit=unit, cells=cells, weekly=changes,
+                         maximum=maximum, available=sum(q is not None for q in cells.values()),
+                         bo_ft=percent(difference(cells["bo"], cells["freetown"])),
+                         bo_kn=percent(difference(cells["bo"], cells["kenema"])),
+                         kn_ft=percent(difference(cells["kenema"], cells["freetown"]))))
+    rows.sort(key=lambda r: -r["available"])
+    indices = []
+    for city, label in CITIES:
+        matched = [r for r in rows if r["cells"][city] and r["cells"]["freetown"]]
+        n = len(matched)
+        score = sum((r["cells"][city]["value"]/r["cells"]["freetown"]["value"]*100 for r in matched), Decimal(0))/n if n >= MIN_BASKET else None
+        count = sum(r["cells"][city] is not None for r in rows)
+        indices.append(dict(code=city, name=label, count=count, matched=n,
+                            index=f"{score:.1f}" if score is not None else None,
+                            change=percent(score-100) if score is not None else None))
+    featured = next((r for r in rows if r["code"] == product), None)
+    if featured is None:
+        featured = next((r for r in rows if r["available"] >= 2), rows[0] if rows else None)
+    return dict(category=category, categories=CATEGORIES, cities=CITIES, rows=rows, indices=indices,
+                dates=days, selected=selected, as_of=asof.isoformat() if asof else None,
+                age=(asof-date.fromisoformat(selected)).days if selected else None, previous=previous,
+                featured=featured, national=[national[p[0]] for p in PRODUCTS if p[0] in national],
+                total=sum(r["available"] for r in rows), min_basket=MIN_BASKET)
