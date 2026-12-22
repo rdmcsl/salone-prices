@@ -43,3 +43,31 @@ See [Phase 5](docs/phase-5-live-price-intelligence.md) for the WFP/HDX and NPRA
 adapters, actual source-dated candidate observations, staging catalogue migration,
 daily collection command, verification workflow and separate read-only Render projection.
 Candidate prices are not approved merely by being included in the repository.
+
+## Phase 6: city comparison dashboard
+
+The public homepage at `/price-watch/` compares Bo, Freetown and Kenema side-by-side.
+The historical series, filters and weekly trend charts remain at `/price-watch/history/`.
+The existing read-only public database and approved-only API are unchanged; no schema
+migration or new credentials are required. The CSV export at `/price-watch/api/comparison.csv`
+includes every selected product and city, the observation date, quoted NLe, status and evidence.
+
+The default date is the latest available local retail observation in the selected category.
+Only identical catalogue products, units, observation dates and retail price types are compared.
+An index is an equally weighted mean of matched price ratios relative to Freetown = 100,
+with at least three matches. It is not CPI and each city's basket may differ.
+Seven-day changes require a matching observation exactly seven days earlier.
+Missing prices remain missing; no forward filling, extrapolation or national-to-city copying.
+Official petroleum schedules appear separately with their effective dates.
+
+Bo requires independently verified, correctly located local observations before values can
+appear. The WFP data excluded from Phase 5 for geographical ambiguity remains excluded.
+
+The dashboard includes a shareable dated report link, WhatsApp sharing, CSV exports and an
+optional sponsorship/partnership link. Set `PRICEWATCH_SPONSOR_URL` to an approved HTTPS
+landing page only when a real partner/contact destination exists; otherwise the link is hidden.
+No payments, ads, tracking or paid subscriptions are switched on by this branch.
+
+Deploy to isolated Render staging only after checks pass. Keep the Phase 5 environment and
+read-only role, change the staging branch to the reviewed Phase 6 branch, then verify the
+dashboard, citations, CSV and previous history route. No migration is necessary.

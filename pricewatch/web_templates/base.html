@@ -6,7 +6,7 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="topbar"><div class="nav-shell"><a class="brand" href="{{ url_for('watch.home') }}"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Salone <strong>Price Watch</strong><small>SIERRA LEONE · 2027</small></span></a>
-<nav aria-label="Main navigation"><a href="{{ url_for('watch.home') }}">Market dashboard</a>
+<nav aria-label="Main navigation"><a href="{{ url_for('watch.home') }}">Market dashboard</a><a href="{{ url_for('watch.history') }}">Price history</a>
 {% if portal_user %}<a href="{{ url_for('watch.portal') }}">My workspace</a><form method="post" action="{{ url_for('watch.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="outline" type="submit">Sign out</button></form>
 {% else %}<a class="outline" href="{{ url_for('watch.login') }}">Reporter sign in</a>{% endif %}</nav></div></header>
 <main id="main" class="{% block main_class %}shell{% endblock %}">
@@ -15,3 +15,4 @@
 </main>
 <footer><div class="shell footer-inner"><div><strong>Salone Price Watch</strong><p>Verified market-price information for Sierra Leone.</p></div><div>Prices in new Leones (SLE / NLe).<br>Unverified submissions are never shown.</div></div></footer>
 {% block scripts %}{% endblock %}</body></html>
+

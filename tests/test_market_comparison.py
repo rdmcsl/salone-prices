@@ -1,0 +1,68 @@
+from datetime import date
+from decimal import Decimal
+import unittest
+from pricewatch.comparison import comparison, sponsor_link
+
+def record(code, name, unit, city, amount, day="2026-09-15", typ="retail", category="Food"):
+    return dict(product_code=code, commodity=name, unit=unit, market_code=city,
+                price_nle=amount, date=day, price_type=typ, category=category,
+                sources=[dict(source_name="Verified source",source_url="https://example.org/source")])
+
+class MarketComparisonTests(unittest.TestCase):
+    def setUp(self):
+        self.rows=[]
+        for code,name,unit,ft,kn in [
+            ("rice-imported-kg","Imported rice","kg",16,20),
+            ("rice-local-kg","Local rice","kg",24,18),
+            ("onion-kg","Onion","kg",29,56)]:
+            self.rows.extend([record(code,name,unit,"freetown",ft),record(code,name,unit,"kenema",kn)])
+        self.rows.append(record("petrol-l","Petrol","litre","national",40,"2026-10-28","official","Fuel"))
+
+    def data(self, **kwargs):
+        return comparison(dict(as_of="2026-12-21",history=self.rows),**kwargs)
+
+    def test_missing_bo_not_zero_and_national_separate(self):
+        result=self.data()
+        self.assertEqual(result["selected"],"2026-09-15")
+        self.assertEqual(result["indices"][0]["count"],0)
+        self.assertIsNone(result["indices"][0]["index"])
+        self.assertEqual(result["indices"][1]["index"],"100.0")
+        self.assertEqual(result["indices"][2]["index"],"131.0")
+        self.assertEqual(result["national"][0]["price"],"40.00")
+        self.assertEqual(result["national"][0]["date"],"2026-10-28")
+        self.assertGreater(result["age"],6)
+
+    def test_no_cross_date_or_unit_or_official_local_inference(self):
+        self.rows += [record("rice-imported-kg","Imported rice","kg","bo",15,"2026-09-14"),
+                      record("rice-local-kg","Local rice","50 kg bag","bo",15),
+                      record("onion-kg","Onion","kg","bo",15,typ="official")]
+        data=self.data()
+        self.assertEqual(data["indices"][0]["count"],0)
+        self.assertEqual(self.data(selected_date="2026-09-14")["indices"][0]["count"],1)
+
+    def test_exact_week_and_source_safety(self):
+        self.rows.append(record("rice-imported-kg","Imported rice","kg","freetown",8,"2026-09-08"))
+        invalid=record("rice-local-kg","Local rice","kg","bo",10)
+        invalid["sources"]=[dict(source_name="bad",source_url="javascript:alert(1)")]
+        self.rows.append(invalid)
+        row=next(r for r in self.data()["rows"] if r["code"]=="rice-imported-kg")
+        self.assertEqual(row["weekly"]["freetown"],"+100.0%")
+        self.assertEqual(row["bo_kn"],"—")
+        self.assertEqual(self.data()["indices"][0]["count"],0)
+
+    def test_bo_comparison_and_minimum_basket(self):
+        self.rows.append(record("rice-imported-kg","Imported rice","kg","bo",12))
+        result=self.data(product="rice-imported-kg")
+        self.assertEqual(result["featured"]["bo_ft"],"-25.0%")
+        self.assertEqual(result["featured"]["bo_kn"],"-40.0%")
+        self.assertIsNone(result["indices"][0]["index"])
+
+    def test_empty_and_sponsor_validation(self):
+        result=comparison({"history":[]})
+        self.assertIsNone(result["selected"])
+        self.assertEqual(result["total"],0)
+        self.assertIsNone(sponsor_link("javascript:alert(1)"))
+        self.assertEqual(sponsor_link("https://example.org/partners"),"https://example.org/partners")
+
+if __name__=="__main__":
+    unittest.main()
