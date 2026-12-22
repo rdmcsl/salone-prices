@@ -12,7 +12,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from . import store,portal_accounts,pilot,field
 from .model import report,code
 from .catalog import DISTRICTS, MARKETS
-from .comparison import comparison, sponsor_link
+from .comparison import comparison, sponsor_link, EXCLUDED_PRODUCTS, CITIES
 
 bp=Blueprint("watch",__name__,url_prefix="/price-watch",template_folder="web_templates",
              static_folder="web_static",static_url_path="/assets")
@@ -167,6 +167,10 @@ def home():
 def history():
     return render_template("public.html",districts=DISTRICTS)
 
+def csv_text(value):
+    value=str(value)
+    return "\x27"+value if value.startswith(("=","+","-","@","\t","\r")) else value
+
 @bp.get("/api/comparison.csv")
 def comparison_csv():
     try:
@@ -175,27 +179,31 @@ def comparison_csv():
         return jsonify(error="Verified prices temporarily unavailable"),503
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["observation_date","product","unit","city","price_nle","status","sources","basis","named_sites","bo_minus_freetown_nle","bo_vs_freetown_pct"])
+    writer.writerow(["observation_date","product","unit","city","price_nle","status","sources","basis","named_site_codes","named_market_names","bo_minus_kenema_nle","bo_vs_kenema_pct"])
     for row in data["rows"]:
         for city, name in data["cities"]:
             q = row["cells"][city]
             writer.writerow([data["selected"] or "",row["name"],row["unit"],name,
                              str(q["value"]) if q else "", "verified" if q else "missing",
                              " | ".join(s["source_url"] for s in q["sources"]) if q else "",
-                             q["basis"] if q else "", " | ".join(site["site_code"] for site in q["sites"]) if q else "",
-                             row["bo_ft_nle"] if row["bo_ft_nle"]!="—" else "",
-                             row["bo_ft"] if row["bo_ft"]!="—" else ""])
+                             csv_text(q["basis"]) if q else "", " | ".join(site["site_code"] for site in q["sites"]) if q else "",
+                             csv_text(" | ".join(site["location"] for site in q["sites"])) if q else "",
+                             row["bo_kn_nle"] if row["bo_kn_nle"]!="—" else "",
+                             row["bo_kn"] if row["bo_kn"]!="—" else ""])
     return Response(buf.getvalue(),mimetype="text/csv",
                     headers={"Content-Disposition":"attachment; filename=salone-market-comparison.csv"})
 
+def public_history(snapshot):
+    return dict(snapshot, **{k:[r for r in snapshot.get(k,[]) if r.get("product_code") not in EXCLUDED_PRODUCTS] for k in ("current","historical","history")})
+
 @bp.get("/api/prices")
 def prices():
-    try:return jsonify(get_snapshot())
+    try:return jsonify(public_history(get_snapshot()))
     except (OSError,ValueError,psycopg.Error):return jsonify(error="Verified prices temporarily unavailable"),503
 
 @bp.get("/api/prices.csv")
 def download():
-    try:data=get_snapshot()
+    try:data=public_history(get_snapshot())
     except (OSError,ValueError,psycopg.Error):return jsonify(error="Verified prices temporarily unavailable"),503
     buf=io.StringIO();writer=csv.writer(buf)
     writer.writerow(["date","district","market","commodity","unit","price_type","price_sle","source_count","sources"])
@@ -246,6 +254,7 @@ def submit():
     try:
         with store.connect() as conn:
             options=catalog(conn)
+            options["products"]=[p for p in options["products"] if p["code"] not in EXCLUDED_PRODUCTS]
             if request.method=="POST":
                 form={k:request.form.get(k,"") for k in ("date","product_code","market_code","price","currency","price_type","source_code","source_url","supersedes_id")}
                 chosen=next((p for p in options["products"] if p["code"]==form["product_code"]),None)
@@ -270,7 +279,8 @@ def sunday_capture():
     try:
         with store.connect() as conn:
             options=catalog(conn)
-            options["markets"]=[m for m in options["markets"] if field.site_city(m["code"]) and pilot.assigned(conn,g.portal_user["username"],m["code"])]
+            options["products"]=[p for p in options["products"] if p["code"] not in EXCLUDED_PRODUCTS]
+            options["markets"]=[m for m in options["markets"] if field.site_city(m["code"]) in dict(CITIES) and pilot.assigned(conn,g.portal_user["username"],m["code"])]
             options["sources"]=[s for s in options["sources"] if pilot.eligible_source(conn,s["code"])]
             if request.method=="POST":
                 form={k:request.form.get(k,"") for k in ("date","market_code","source_code","source_url")}
@@ -383,6 +393,7 @@ def pilot_status():
             sources=conn.execute("SELECT code,name,enabled,decision,reviewed_at FROM pricewatch.pilot_source_status ORDER BY name").fetchall()
         return render_template("pilot_status.html",summary=summary,sources=sources)
     except psycopg.Error:abort(503)
+
 
 
 
