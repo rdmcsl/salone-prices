@@ -47,3 +47,35 @@ def test_failed_backup_is_removed(tmp_path):
         with pytest.raises(subprocess.CalledProcessError):
             backup_database(cfg, Path("pg_dump"), Path("pg_restore"), tmp_path)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_url_diagnostic_does_not_echo_credentials():
+    with pytest.raises(ValueError, match="PUBLIC URL is empty"):
+        parse_roles(OWNER, OPERATOR, "")
+    with pytest.raises(ValueError, match="OPERATOR URL must select pricewatch_staging"):
+        parse_roles(OWNER, OPERATOR.replace("pricewatch_staging", "anotherdb"), PUBLIC)
+    with pytest.raises(ValueError) as exc:
+        parse_roles(OWNER, OPERATOR, "postgresql://reader:do-not-print@internal:bad/pricewatch_staging")
+    assert "do-not-print" not in str(exc.value)
+
+
+def test_preflight_only_does_not_backup_or_migrate(capsys):
+    from unittest.mock import MagicMock
+    from pricewatch.whatsapp_setup import main
+    conn = MagicMock()
+    conn.execute.side_effect = [
+        MagicMock(fetchone=lambda: {"db": "pricewatch_staging", "username": "owner"}),
+        MagicMock(fetchall=lambda: [{"version": i} for i in range(1, 5)]),
+        MagicMock(fetchone=lambda: {"rolsuper": False}),
+        MagicMock(fetchone=lambda: {"rolsuper": False}),
+    ]
+    with patch("pricewatch.whatsapp_setup.postgres_tools", return_value=(Path("pg_dump"), Path("pg_restore"))), \
+         patch("pricewatch.whatsapp_setup.getpass.getpass", side_effect=[OWNER, OPERATOR, PUBLIC]), \
+         patch("pricewatch.whatsapp_setup.psycopg.connect") as connect, \
+         patch("pricewatch.whatsapp_setup.backup_database") as backup, \
+         patch("pricewatch.whatsapp_setup.migrate") as migrate:
+        connect.return_value.__enter__.return_value = conn
+        assert main(["--preflight-only"]) == 0
+        backup.assert_not_called()
+        migrate.assert_not_called()
+    assert "Read-only Phase 8 preflight completed" in capsys.readouterr().out
