@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}Sunday market survey | Salone Price Watch{% endblock %}
+{% block content %}
+<div class="page-head"><div><a href="{{ url_for('watch.portal') }}">← My workspace</a><h1>Sunday price survey</h1><p>Capture actual shelf, stall or pump prices for your assigned Bo or Freetown market. One named market is sufficient. Latest Sunday: <strong>{{ sunday }}</strong>.</p></div></div>
+{% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
+{% if not markets %}<div class="notice">No named market or station assignment. Ask your administrator to enroll your survey location.</div>{% endif %}
+{% if not sources %}<div class="notice">No approved evidence source. Ask your administrator to approve your public field-survey evidence process.</div>{% endif %}
+<section class="card"><form method="post" class="form-grid">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Sunday observation date<input name="date" type="date" value="{{ form.get('date',sunday) }}" max="{{ today }}" required><small>Submit afterward if necessary, but only for prices actually observed on the stated Sunday.</small></label>
+<label>Market / filling station<select name="market_code" required><option value="">Select assigned location</option>{% for m in markets %}<option value="{{ m.code }}"{% if form.get('market_code')==m.code %} selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></label>
+<label>Approved evidence source<select name="source_code" required><option value="">Select source</option>{% for s in sources %}<option value="{{ s.code }}"{% if form.get('source_code')==s.code %} selected{% endif %}>{{ s.name }} ({{ s.host }})</option>{% endfor %}</select></label>
+<label>Public Sunday survey evidence URL<input type="url" name="source_url" maxlength="2000" value="{{ form.get('source_url','') }}" required><small>One public, dated evidence page must cover every entered quote at this site. Do not include phone numbers or private documents.</small></label>
+<div class="wide"><h2>Observed prices in NLe</h2><p>Leave unavailable products blank. Submit a separate basket for each location. Use the exact unit shown.</p></div>
+{% for category in ['Food','Fuel','Construction'] %}
+<div class="wide"><h3>{{ category }}{% if category=='Fuel' %} · Actual pump price (not national schedule){% endif %}</h3></div>
+{% for p in products if p.category==category %}
+<label>{{ p.name }} · per {{ p.unit }}<input type="number" inputmode="decimal" min="0.000001" max="99999999999999" step="0.000001" name="price_{{ p.code }}" value="{{ form.get('price_'+p.code,'') }}" placeholder="NLe"></label>
+{% endfor %}{% endfor %}
+<label class="check wide"><input type="checkbox" name="confirm" value="yes" required><span>I observed these actual Sunday prices at the selected location, used the listed units and have permission to share the evidence.</span></label>
+<div class="wide"><button type="submit" class="primary"{% if not markets or not sources %} disabled{% endif %}>Submit basket for independent review</button></div>
+</form></section>
+{% endblock %}
+
+

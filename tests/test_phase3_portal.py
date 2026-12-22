@@ -185,3 +185,61 @@ def test_restricted_public_and_runtime_database_roles(db):
         for role in (operator,public):
             role_stmt("DROP OWNED BY {}",role)
             role_stmt("DROP ROLE {}",role)
+
+
+def test_named_sunday_staff_login_and_public_fuel_comparison(db,monkeypatch):
+    from pricewatch import field,field_admin,pilot
+    monkeypatch.setenv("PRICEWATCH_STAFF_PHONE_KEY","test-only-key-"+("f"*40))
+    monkeypatch.setenv("PRICEWATCH_PILOT_MODE","true")
+    pilot.migrate(db)
+    pilot.verify_source(db,"institution","reviewer01","approved","test survey methodology",True,True)
+    bo=field_admin.register_site(db,"bo","test-station","Test Bo station","station")
+    ft=field_admin.register_site(db,"freetown","test-station","Test Freetown station","station")
+    for phone,site,amount in [("076123456",bo,"42"),("077123456",ft,"40")]:
+        alias=field_admin.enroll(db,phone,TEST_PASSWORD,site,"admin01")
+        client=app.test_client()
+        response=login(client,phone)
+        assert response.status_code==302 and response.headers["Location"].endswith("/portal/sunday")
+        survey=get(client,"/portal/sunday")
+        assert survey.status_code==200 and site.encode() in survey.data and b"Sunday price survey" in survey.data
+        assert b"fuel-oil-l" not in survey.data
+        assert get(client,"/portal/review").status_code==403
+        payload=dict(csrf_token=token(survey),date=field.latest_sunday(field.today_sl()).isoformat(),
+                     market_code=site,source_code="institution",source_url="https://example.org/survey",
+                     price_petrol="") 
+        payload["price_petrol-l"]=amount
+        payload["confirm"]="yes"
+        assert post(client,"/portal/sunday",dict(payload,market_code=ft if site==bo else bo)).status_code==400
+        assert post(client,"/portal/sunday",dict(payload,date="2026-12-19")).status_code==400
+        assert post(client,"/portal/sunday",payload).status_code==302
+        pending=db.execute("SELECT id,status FROM pricewatch.observations WHERE submitted_by=%s",(alias,)).fetchone()
+        assert pending["status"]=="pending"
+        store.review(db,pending["id"],"approved","reviewer01","test evidence independently checked")
+    public=app.test_client()
+    home=get(public,"/?category=Fuel")
+    assert home.status_code==200
+    assert b"Test Bo station" in home.data and b"Test Freetown station" in home.data
+    assert b"+5.0%" in home.data and b"+2.00" in home.data
+    assert b"Bo vs Freetown" in home.data and b"Fuel oil" not in home.data
+    assert b"076123456" not in home.data and b"077123456" not in home.data
+    exported=get(public,"/api/comparison.csv?category=Fuel")
+    assert exported.status_code==200 and bo.encode() in exported.data and ft.encode() in exported.data
+
+
+
+def test_public_comparison_and_history_exclude_kenema(monkeypatch):
+    from pricewatch import web
+    def row(market, name, amount):
+        return dict(product_code="petrol-l",commodity="Petrol",market_code=market,
+                    market=name,district=name,price_type="retail",category="Fuel",
+                    unit="litre",date="2026-12-20",price_nle=amount,source_count=1,
+                    sources=[dict(source_name="Test source",source_url="https://example.org/report")])
+    rows=[row("bo-site-test","Test Bo market",42),row("freetown","Freetown",40),
+          row("kenema","Kenema",99),row("kenema-site-test","Test Kenema site",99)]
+    monkeypatch.setattr(web,"get_snapshot",lambda:dict(as_of="2026-12-21",currency="SLE",current=rows,historical=[],history=rows))
+    client=app.test_client()
+    assert b"Kenema" not in get(client,"/?category=Fuel").data
+    assert b"Kenema" not in get(client,"/history/").data
+    assert b"Kenema" not in get(client,"/api/comparison.csv?category=Fuel").data
+    assert b"Kenema" not in get(client,"/api/prices.csv").data
+    assert {r["market_code"] for r in get(client,"/api/prices").json["history"]}=={"bo-site-test","freetown"}

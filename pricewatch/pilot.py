@@ -5,7 +5,7 @@ import os
 from datetime import date,timedelta
 from pathlib import Path
 import psycopg
-from . import store,portal_accounts
+from . import store,portal_accounts,field
 from .catalog import MARKETS,PRODUCTS
 from .model import code
 
@@ -31,7 +31,7 @@ def account(conn,user,roles):
     return user
 
 def assign(conn,user,market,administrator,orientation,consent):
-    if market not in ASSIGNABLE_MARKETS or not orientation or not consent:
+    if (market not in ASSIGNABLE_MARKETS and not field.site_city(market)) or not orientation or not consent:
         raise ValueError("pilot market, completed orientation and consent required")
     with conn.transaction():
         who=account(conn,user,("reporter","admin"))
@@ -128,4 +128,5 @@ def main(argv=None):
     return 0
 
 if __name__=="__main__":raise SystemExit(main())
+
 
