@@ -194,7 +194,7 @@ def test_named_sunday_staff_login_and_public_fuel_comparison(db,monkeypatch):
     pilot.migrate(db)
     pilot.verify_source(db,"institution","reviewer01","approved","test survey methodology",True,True)
     bo=field_admin.register_site(db,"bo","test-station","Test Bo station","station")
-    ft=field_admin.register_site(db,"freetown","test-station","Test Freetown station","station")
+    ft=field_admin.register_site(db,"kenema","test-station","Test Kenema station","station")
     for phone,site,amount in [("076123456",bo,"42"),("077123456",ft,"40")]:
         alias=field_admin.enroll(db,phone,TEST_PASSWORD,site,"admin01")
         client=app.test_client()
@@ -202,6 +202,7 @@ def test_named_sunday_staff_login_and_public_fuel_comparison(db,monkeypatch):
         assert response.status_code==302 and response.headers["Location"].endswith("/portal/sunday")
         survey=get(client,"/portal/sunday")
         assert survey.status_code==200 and site.encode() in survey.data and b"Sunday price survey" in survey.data
+        assert b"fuel-oil-l" not in survey.data
         assert get(client,"/portal/review").status_code==403
         payload=dict(csrf_token=token(survey),date=field.latest_sunday(field.today_sl()).isoformat(),
                      market_code=site,source_code="institution",source_url="https://example.org/survey",
@@ -217,8 +218,10 @@ def test_named_sunday_staff_login_and_public_fuel_comparison(db,monkeypatch):
     public=app.test_client()
     home=get(public,"/?category=Fuel")
     assert home.status_code==200
-    assert b"Test Bo station" in home.data and b"Test Freetown station" in home.data
+    assert b"Test Bo station" in home.data and b"Test Kenema station" in home.data
     assert b"+5.0%" in home.data and b"+2.00" in home.data
+    assert b"Bo vs Kenema" in home.data and b"Fuel oil" not in home.data
     assert b"076123456" not in home.data and b"077123456" not in home.data
     exported=get(public,"/api/comparison.csv?category=Fuel")
     assert exported.status_code==200 and bo.encode() in exported.data and ft.encode() in exported.data
+
