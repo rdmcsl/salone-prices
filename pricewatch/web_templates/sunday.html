@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block title %}Sunday market survey | Salone Price Watch{% endblock %}
 {% block content %}
-<div class="page-head"><div><a href="{{ url_for('watch.portal') }}">← My workspace</a><h1>Sunday price survey</h1><p>Capture actual shelf, stall or pump prices for your assigned market. Latest Sunday: <strong>{{ sunday }}</strong>.</p></div></div>
+<div class="page-head"><div><a href="{{ url_for('watch.portal') }}">← My workspace</a><h1>Sunday price survey</h1><p>Capture actual shelf, stall or pump prices for your assigned Bo or Kenema market. One named market is sufficient. Latest Sunday: <strong>{{ sunday }}</strong>.</p></div></div>
 {% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
 {% if not markets %}<div class="notice">No named market or station assignment. Ask your administrator to enroll your survey location.</div>{% endif %}
 {% if not sources %}<div class="notice">No approved evidence source. Ask your administrator to approve your public field-survey evidence process.</div>{% endif %}
@@ -20,3 +20,4 @@
 <div class="wide"><button type="submit" class="primary"{% if not markets or not sources %} disabled{% endif %}>Submit basket for independent review</button></div>
 </form></section>
 {% endblock %}
+
