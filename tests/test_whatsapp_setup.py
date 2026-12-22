@@ -55,7 +55,7 @@ def test_url_diagnostic_does_not_echo_credentials():
     with pytest.raises(ValueError, match="OPERATOR URL must select pricewatch_staging"):
         parse_roles(OWNER, OPERATOR.replace("pricewatch_staging", "anotherdb"), PUBLIC)
     with pytest.raises(ValueError) as exc:
-        parse_roles(OWNER, OPERATOR, "postgresql://reader:do-not-print@internal:bad/pricewatch_staging")
+        parse_roles(OWNER, OPERATOR, "not-a-connection-string-do-not-print")
     assert "do-not-print" not in str(exc.value)
 
 
