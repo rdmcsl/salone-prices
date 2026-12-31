@@ -330,7 +330,7 @@ def direct_field_report():
     except psycopg.Error:
         abort(503)
     available={p["code"]:p for p in products}
-    basket=[(label, [dict(code=code,name=field_evidence.CATALOG[code][0],
+    basket=[(label, [dict(code=code,name=field_evidence.CATALOG[code][1],
              unit=field_evidence.CATALOG[code][3], installed=code in available,
              uncalibrated=code in UNCALIBRATED_PACKAGES) for code in codes]) for label,codes in FIELD_BASKET]
     food_sites,fuel_sites=basket_sites(markets)

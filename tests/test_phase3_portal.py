@@ -400,6 +400,8 @@ def test_grouped_market_entry_and_catalogue_migration(db,monkeypatch):
         page=get(admin,"/portal/field-report")
         assert b"Daily or weekly market prices" in page.data
         assert b"quote_vegetable-oil-batta" in page.data and b"quote_rice-imported-25kg" in page.data
+        assert b"<strong>Vegetable oil</strong>" in page.data
+        assert b"<strong>Native (ruff) rice</strong>" in page.data
         payload={"csrf_token":token(page),"mode":"basket","date":field.today_sl().isoformat(),
                  "food_market":bo,"fuel_market":station,"confirm":"yes",
                  "quote_vegetable-oil-batta":"870","quote_rice-imported-25kg":"440/420",
