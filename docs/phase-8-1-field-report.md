@@ -75,3 +75,6 @@ A new pair appears on refresh after independent approval, with no code change
 or database migration. The index uses at least three matched products; weekly
 changes require both cities to be matched exactly seven days earlier and
 unchanged site sets for each city's change. No prices are seeded by this update.
+
+
+Original-image policy (Phase 8.3): the public market gallery now serves the three supplied JPEGs byte-for-byte, in their original 765 × 1020 portrait dimensions. No crop, recoloring, generated or stock images are used. The source JPEGs contain no EXIF tags. Photographs illustrate commodities only and are not price evidence.
