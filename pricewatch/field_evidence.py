@@ -11,7 +11,7 @@ from statistics import median
 from urllib.parse import urlsplit
 
 from . import field
-from .catalog import PRODUCTS
+from .catalog import PRODUCTS, FIELD_BASKET
 from .model import code, normalize_price, url_host
 
 EXTRA_CODES = {"rice-imported-25kg", "onion-25kg", "salt-25kg"}
@@ -57,6 +57,32 @@ def parse(raw, observed, today):
     if not rows:
         raise ValueError("Empty report")
     return rows
+
+
+def basket_csv(form, available_codes, food_sites, fuel_sites):
+    """Convert the grouped GUI into the existing audited input contract.
+    Blank fields are intentionally absent; a fuel station is separate from food.
+    Reject duplicate form keys and any supplied unavailable product.
+    """
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(HEADER)
+    for _, codes in FIELD_BASKET:
+        for product in codes:
+            key = "quote_" + product
+            if hasattr(form, "getlist") and len(form.getlist(key)) > 1:
+                raise ValueError("Repeated quote field")
+            raw = form.get(key, "").strip()
+            if not raw:
+                continue
+            if product not in available_codes:
+                raise ValueError("Package catalogue not installed")
+            is_fuel = CATALOG[product][2] == "Fuel"
+            market = form.get("fuel_market" if is_fuel else "food_market", "")
+            if market not in (fuel_sites if is_fuel else food_sites):
+                raise ValueError("Choose an assigned market or station for each group")
+            writer.writerow([market, product, raw.replace("/", "|")])
+    return buf.getvalue()
 
 
 def queue(conn, raw, observed, today, administrator, origin, source):

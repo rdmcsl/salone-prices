@@ -10,11 +10,11 @@
 </section>
 {% if unavailable %}<div class="market-alert" role="alert">The verified-price service is temporarily unavailable. No prices are being estimated. Please try again later.</div>{% elif data.age is none or data.age > 6 %}<div class="market-alert"><strong>{% if not data.rows %}Awaiting matching verified Bo and Freetown prices.{% else %}No fresh matched prices for this selection.{% endif %}</strong> {% if data.selected %}Showing approved observations dated {{ data.selected }}, not today's retail prices. {% endif %}A product appears only after both cities have approved prices for the same date and package.</div>{% endif %}
 <section class="market-section">
-  <div class="market-section-heading"><div><h2>From the market</h2><p>Commodity photographs supplied for Salone Price Watch. Illustrative only; not a price listing.</p></div></div>
+  <div class="market-section-heading"><div><h2>From the market</h2><p>Original photographs supplied from the Bo market. No generated or stock images; photographs are not price evidence.</p></div></div>
   <div class="commodity-gallery">
-    {% for code,label,photo in [('pepper-kg','Pepper','pepper.jpg'),('cassava-kg','Cassava','cassava.jpg'),('onion-kg','Onions','onion.jpg')] %}
+    {% for code,label,photo in [('pepper-kg','Pepper','peper.JPG'),('cassava-kg','Cassava','cassava.JPG'),('onion-kg','Onions','onion.JPG')] %}
     <article class="commodity-photo">
-      <img src="{{ url_for('watch.static',filename='commodities/'+photo) }}" alt="{{ label }} for sale at a market" width="500" height="500" loading="lazy">
+      <img src="{{ url_for('watch.static',filename='commodities/originals/'+photo) }}" alt="{{ label }} for sale at a market" width="765" height="1020" loading="lazy">
       <strong>{{ label }}</strong>
     </article>
     {% endfor %}
@@ -54,7 +54,7 @@
   <div class="market-section-heading"><div><h2>Petroleum: Bo vs Freetown</h2><p>Actual local retail prices per litre · {{ fuel.selected or "Awaiting verified local quotes" }}{% if fuel.age is not none and fuel.age > 6 %} · Historical{% endif %}</p></div><a class="market-button plain" href="{{ url_for('watch.home',category='Fuel') }}#compare">Explore fuel comparisons</a></div>
   <div class="compare-scroll" tabindex="0" role="region" aria-label="Local petroleum comparison"><table><thead><tr><th>Fuel</th><th class="bo">Bo</th><th class="freetown">Freetown</th><th>Bo minus Freetown</th></tr></thead>
   <tbody>{% for row in fuel.rows %}<tr><th scope="row">{{ row.name }}</th>{% for city in ['bo','freetown'] %}{% set q=row.cells[city] %}<td>{% if q %}<strong class="quote-price">NLe {{ q.price }}</strong><small>{{ q.basis }}</small>{% for site in q.sites %}<small>{{ site.location }}: NLe {{ site.price }}</small>{% endfor %}<details><summary>Sources</summary>{% for s in q.sources %}<a href="{{ s.source_url }}" target="_blank" rel="noopener noreferrer">{{ s.source_name }} ↗</a>{% endfor %}</details>{% else %}<span class="missing-quote">—</span><small>Not verified</small>{% endif %}</td>{% endfor %}<td>{{ row.bo_ft }}{% if row.bo_ft_nle != "—" %}<small>NLe {{ row.bo_ft_nle }}</small>{% endif %}</td></tr>{% else %}<tr><td colspan="4">Awaiting matched local petroleum prices in both cities.</td></tr>{% endfor %}</tbody></table></div>
-  <p class="index-note">Only actual same-day retail observations enter this comparison. National official rates are retained internally, not used as local station prices.</p>
+  <p class="index-note">Only actual same-day retail observations enter this comparison. Local cups, battas, gallons and unweighed full bags are tracked privately until their contents are standardized. National official rates are retained internally, not used as local station prices.</p>
 </section>
 <section class="share-panel"><div><h2>Help Sierra Leone shop smarter.</h2><p>Share the source-dated comparison with your community, or export it for your own reporting.</p></div><div class="market-actions"><button id="copy-report" class="market-button bright" type="button" data-date="{{ data.selected or 'No verified date' }}">Copy report link</button><button id="whatsapp-report" class="market-button ghost" type="button">Share on WhatsApp</button>{% if sponsor %}<a class="market-button ghost" href="{{ sponsor }}" rel="noopener noreferrer">Partner with us</a>{% endif %}</div><p id="share-status" role="status"></p></section>
 {% endblock %}
