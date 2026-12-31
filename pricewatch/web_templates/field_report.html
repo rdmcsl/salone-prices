@@ -4,7 +4,28 @@
 {% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
 {% if not ready %}<div class="notice">The dedicated direct-field evidence source has not passed independent source review.</div>{% endif %}
 {% if not markets %}<div class="notice">No assigned Bo or Freetown named sites. Ask a different administrator to assign the registered market or station.</div>{% endif %}
-<section class="card"><h2>Add a new price</h2><form method="post" class="form-grid">
+<section class="card market-entry">
+<h2>Daily or weekly market prices</h2>
+<p>Choose the actual observation date and reporting locations. Enter only the prices received; blank rows are not submitted. Separate multiple quotations with / or |.</p>
+{% if basket|length and not ready %}<p class="fine">The form is available for preview. Submission requires the approved survey source and assigned reporting site.</p>{% endif %}
+<form method="post" class="form-stack">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="mode" value="basket">
+<div class="form-grid">
+<label>Observation date<input type="date" name="date" max="{{ today }}" value="{{ observed }}" required></label>
+<label>Food market<select name="food_market"><option value="">Choose named market</option>{% for m in food_sites %}<option value="{{ m.code }}" {% if food_market==m.code %}selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></label>
+<label>Fuel station<select name="fuel_market"><option value="">Choose named station</option>{% for m in fuel_sites %}<option value="{{ m.code }}" {% if fuel_market==m.code %}selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></label>
+</div>
+{% for group, items in basket %}
+<fieldset class="basket-group"><legend>{{ group }}</legend><div class="basket-list">
+{% for p in items %}
+<label class="basket-item"><span><strong>{{ p.name }}</strong><small>{{ p.unit }}</small>{% if p.uncalibrated %}<small class="local-measure">Local package · not compared until standardized</small>{% endif %}{% if not p.installed %}<small>Catalogue setup required</small>{% endif %}</span>
+<span><span class="basket-currency">NLe</span><input name="quote_{{ p.code }}" type="text" inputmode="text" maxlength="240" value="{{ basket_values.get(p.code,'') }}" placeholder="Price(s)" aria-label="{{ p.name }} — {{ p.unit }} price in NLe" {% if not p.installed %}disabled{% endif %}></span></label>
+{% endfor %}</div></fieldset>
+{% endfor %}
+<label class="check"><input type="checkbox" name="confirm" value="yes" required><span>Actual retail quotations, date, market or station, package and public-sharing permission confirmed.</span></label>
+<button class="primary" type="submit" {% if not ready or not markets %}disabled{% endif %}>Save prices for independent verification</button>
+</form></section>
+<section class="card"><h2>Add a different product or single price</h2><form method="post" class="form-grid">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="mode" value="single">
 <label>Observation date<input type="date" name="date" max="{{ today }}" value="{{ observed }}" required></label>
 <label>Market or station<select name="market_code" required><option value="">Choose site</option>{% for m in markets %}<option value="{{ m.code }}">{{ m.name }}</option>{% endfor %}</select></label>

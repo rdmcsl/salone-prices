@@ -366,3 +366,54 @@ def test_direct_field_evidence_approval_and_public_boundary(db,monkeypatch):
         for role in (operator,public):
             db.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
             db.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
+
+
+def test_grouped_market_entry_and_catalogue_migration(db,monkeypatch):
+    from pricewatch import field,field_admin,pilot,field_evidence,market_catalogue
+    from psycopg import sql
+    from uuid import uuid4
+    operator,public=("pw83_op_"+uuid4().hex[:10],"pw83_pub_"+uuid4().hex[:10])
+    try:
+        for role in (operator,public):
+            db.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(role)))
+        pilot.migrate(db)
+        for v in (4,5):
+            db.execute("INSERT INTO pricewatch.schema_version(version) VALUES (%s) ON CONFLICT DO NOTHING",(v,))
+        field_evidence.migrate(db,operator,public,test=True)
+        # Simulate an existing Phase 8.2 catalogue, with no new local package codes.
+        from pricewatch.catalog import UNCALIBRATED_PACKAGES
+        db.execute("DELETE FROM pricewatch.products WHERE code=ANY(%s)",(list(UNCALIBRATED_PACKAGES),))
+        market_catalogue.migrate(db,test=True)
+        market_catalogue.migrate(db,test=True)
+        assert db.execute("SELECT count(*) AS n FROM pricewatch.products WHERE code=ANY(%s)",(list(UNCALIBRATED_PACKAGES),)).fetchone()["n"]==9
+        monkeypatch.setenv("PRICEWATCH_PILOT_MODE","true")
+        monkeypatch.setenv("PRICEWATCH_FIELD_EVIDENCE_ORIGIN","https://example.org")
+        monkeypatch.setenv("PRICEWATCH_FIELD_EVIDENCE_SOURCE_CODE","institution")
+        portal_accounts.create(db,"admin02",TEST_PASSWORD,"admin")
+        bo=field_admin.register_site(db,"bo","test-market","Test Market","market")
+        station=field_admin.register_site(db,"bo","test-bp","Test BP","station")
+        for site in (bo,station):
+            pilot.assign(db,"admin01",site,"admin02",True,True)
+        pilot.verify_source(db,"institution","reviewer01","approved","test source evidence",True,True)
+        admin=app.test_client()
+        assert login(admin,"admin01").status_code==302
+        page=get(admin,"/portal/field-report")
+        assert b"Daily or weekly market prices" in page.data
+        assert b"quote_vegetable-oil-batta" in page.data and b"quote_rice-imported-25kg" in page.data
+        payload={"csrf_token":token(page),"mode":"basket","date":field.today_sl().isoformat(),
+                 "food_market":bo,"fuel_market":station,"confirm":"yes",
+                 "quote_vegetable-oil-batta":"870","quote_rice-imported-25kg":"440/420",
+                 "quote_petrol-l":"40"}
+        assert post(admin,"/portal/field-report",dict(payload,fuel_market=bo)).status_code==400
+        assert db.execute("SELECT count(*) AS n FROM pricewatch.observations").fetchone()["n"]==0
+        assert post(admin,"/portal/field-report",payload).status_code==302
+        assert post(admin,"/portal/field-report",payload).status_code==302
+        rows=db.execute("SELECT product_code,price_sle,market_code,status FROM pricewatch.observations").fetchall()
+        assert len(rows)==3 and all(r["status"]=="pending" for r in rows)
+        assert next(r for r in rows if r["product_code"]=="rice-imported-25kg")["price_sle"]==430
+        assert next(r for r in rows if r["product_code"]=="petrol-l")["market_code"]==station
+        assert get(app.test_client(),"/api/prices").json["history"]==[]
+    finally:
+        for role in (operator,public):
+            db.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
+            db.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))

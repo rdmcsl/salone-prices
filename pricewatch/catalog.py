@@ -42,3 +42,28 @@ PRODUCTS = (
     ("cement-local-325r-50kg", "Local cement 32.5R", "Construction", "50 kg bag"),
 )
 
+
+# Field packages as quoted locally. No conversion to litres/kg is inferred.
+# Nominal volume/weight must be calibrated before cross-city comparison.
+LOCAL_PACKAGE_PRODUCTS = (
+    ("vegetable-oil-batta", "Vegetable oil", "Food", "1 batta (local measure)"),
+    ("vegetable-oil-2gal", "Vegetable oil", "Food", "2 gallons (local measure)"),
+    ("vegetable-oil-1gal", "Vegetable oil", "Food", "1 gallon (local measure)"),
+    ("onion-full-bag", "Onion", "Food", "full bag (weight unconfirmed)"),
+    ("pepper-dry-cup", "Dry pepper", "Food", "cup (local measure)"),
+    ("pepper-raw-cup", "Raw pepper", "Food", "cup (local measure)"),
+    ("pepper-dry-full-bag", "Dry pepper", "Food", "full bag (weight unconfirmed)"),
+    ("rice-local-ruff-cup", "Native (ruff) rice", "Food", "cup (local measure)"),
+    ("maize-cup", "Maize", "Food", "cup (local measure)"),
+)
+PRODUCTS += LOCAL_PACKAGE_PRODUCTS
+UNCALIBRATED_PACKAGES = frozenset(p[0] for p in LOCAL_PACKAGE_PRODUCTS)
+
+# One canonical code per package; existing codes are reused, not duplicated.
+FIELD_BASKET = (
+    ("Cooking oil", ("vegetable-oil-batta", "vegetable-oil-2gal", "vegetable-oil-1gal")),
+    ("Salt", ("salt-25kg",)),
+    ("Onions and peppers", ("onion-full-bag", "onion-25kg", "pepper-dry-cup", "pepper-raw-cup", "pepper-dry-full-bag")),
+    ("Rice and grains", ("rice-imported-50kg", "rice-imported-25kg", "rice-local-ruff-cup", "maize-cup")),
+    ("Petroleum", ("petrol-l", "diesel-l", "kerosene-l")),
+)

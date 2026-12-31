@@ -6,12 +6,13 @@ from statistics import median
 from collections import defaultdict
 from .field import site_city
 
-from .catalog import PRODUCTS
+from .catalog import PRODUCTS, UNCALIBRATED_PACKAGES
 from .model import url_host
 
 CITIES = (("bo", "Bo"), ("freetown", "Freetown"))
 BASELINE = "freetown"
 EXCLUDED_PRODUCTS = {"fuel-oil-l"}
+COMPARISON_EXCLUDED_PRODUCTS = EXCLUDED_PRODUCTS | UNCALIBRATED_PACKAGES
 CATEGORIES = ("Food", "Fuel", "Construction", "All")
 MIN_BASKET = 3
 CATALOG = {code: (name, category, unit) for code, name, category, unit in PRODUCTS}
@@ -45,12 +46,12 @@ def collect_quotes(snapshot, category="Food"):
     asof = date.fromisoformat(snapshot["as_of"]) if snapshot.get("as_of") else None
     quotes = {}
     site_quotes = defaultdict(dict)
-    products = [p for p in PRODUCTS if p[0] not in EXCLUDED_PRODUCTS and (category == "All" or p[2] == category)]
+    products = [p for p in PRODUCTS if p[0] not in COMPARISON_EXCLUDED_PRODUCTS and (category == "All" or p[2] == category)]
     codes = {p[0] for p in products}
     for r in snapshot.get("history", []):
         try:
             code, city, typ = r["product_code"], r["market_code"], r["price_type"]
-            if code in EXCLUDED_PRODUCTS:
+            if code in COMPARISON_EXCLUDED_PRODUCTS:
                 continue
             name, cat, unit = CATALOG[code]
             day = date.fromisoformat(r["date"])

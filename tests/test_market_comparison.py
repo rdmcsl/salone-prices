@@ -101,6 +101,13 @@ class MarketComparisonTests(unittest.TestCase):
         self.assertEqual({r["product_code"] for r in history["current"]},{"rice-imported-25kg"})
         self.assertEqual({r["market_code"] for r in history["current"]},{"bo","freetown"})
 
+    def test_uncalibrated_local_units_do_not_enter_public_comparison(self):
+        from pricewatch.catalog import LOCAL_PACKAGE_PRODUCTS
+        for code,name,category,unit in LOCAL_PACKAGE_PRODUCTS:
+            self.rows.extend([record(code,name,unit,"bo-site-a",20),record(code,name,unit,"freetown",25)])
+        self.assertEqual(self.data()["rows"],[])
+        self.assertEqual(matched_history(dict(as_of="2026-12-21",history=self.rows))["history"],[])
+
     def test_empty_and_sponsor_validation(self):
         result=comparison({"history":[]})
         self.assertIsNone(result["selected"])

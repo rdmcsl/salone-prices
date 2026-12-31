@@ -14,6 +14,7 @@ from . import store,portal_accounts,pilot,field,whatsapp,whatsapp_intake,field_e
 from .model import report,code
 from .catalog import DISTRICTS, MARKETS
 from .comparison import comparison, sponsor_link, EXCLUDED_PRODUCTS, CITIES, matched_history
+from .catalog import FIELD_BASKET, UNCALIBRATED_PACKAGES
 
 bp=Blueprint("watch",__name__,url_prefix="/price-watch",template_folder="web_templates",
              static_folder="web_static",static_url_path="/assets")
@@ -271,10 +272,18 @@ def submit():
         return render_template("submit.html",**options,form=form,today=date.today().isoformat(),error="Observation not saved. Check the source verification, market assignment, evidence, date, product, amount, correction reference and confirmation."),400
     except psycopg.Error:abort(503)
 
+def basket_sites(markets):
+    # field_admin.register_site appends the explicit site kind to its name.
+    def kind(m, kinds):
+        city=field.site_city(m["code"])
+        return any(m["name"].endswith(f"({value}, {city.title()})") for value in kinds) if city else False
+    return [m for m in markets if kind(m,("market","shop"))], [m for m in markets if kind(m,("station",))]
+
+
 @bp.route("/portal/field-report", methods=["GET","POST"])
 @role_required("admin")
 def direct_field_report():
-    error=None; raw=""; observed=field.today_sl().isoformat()
+    error=None; raw=""; observed=field.today_sl().isoformat(); basket_values={}; food_market=""; fuel_market=""
     try:
         origin, source=field_evidence.settings()
         with store.connect() as conn:
@@ -285,6 +294,12 @@ def direct_field_report():
             ready=pilot.eligible_source(conn,source)
             if request.method=="POST":
                 raw=request.form.get("report","");observed=request.form.get("date","")
+                if request.form.get("mode")=="basket":
+                    basket_values={code:request.form.get("quote_"+code,"") for _, codes in FIELD_BASKET for code in codes}
+                    food_market=request.form.get("food_market",""); fuel_market=request.form.get("fuel_market","")
+                    food_sites,fuel_sites=basket_sites(markets)
+                    raw=field_evidence.basket_csv(request.form,{p["code"] for p in products},
+                        {m["code"] for m in food_sites},{m["code"] for m in fuel_sites})
                 if request.form.get("mode")=="single":
                     buf=io.StringIO()
                     writer=csv.writer(buf)
@@ -314,7 +329,14 @@ def direct_field_report():
             pass
     except psycopg.Error:
         abort(503)
-    return render_template("field_report.html",markets=markets,products=products,ready=ready,
+    available={p["code"]:p for p in products}
+    basket=[(label, [dict(code=code,name=field_evidence.CATALOG[code][0],
+             unit=field_evidence.CATALOG[code][3], installed=code in available,
+             uncalibrated=code in UNCALIBRATED_PACKAGES) for code in codes]) for label,codes in FIELD_BASKET]
+    food_sites,fuel_sites=basket_sites(markets)
+    return render_template("field_report.html",markets=markets,products=products,ready=ready,basket=basket,
+        food_sites=food_sites,fuel_sites=fuel_sites,
+        basket_values=basket_values,food_market=food_market,fuel_market=fuel_market,
         observed=observed,today=field.today_sl().isoformat(),raw=raw,error=error),400 if error else 200
 
 

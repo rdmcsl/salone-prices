@@ -24,6 +24,28 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             field_evidence.parse(HEADER+"bo-site-market,petrol-l,40",DAY,date(2026,12,29))
 
+    def test_grouped_basket_keeps_16_distinct_packages(self):
+        from pricewatch.catalog import FIELD_BASKET, PRODUCTS, UNCALIBRATED_PACKAGES
+        codes=[code for _,group in FIELD_BASKET for code in group]
+        self.assertEqual(len(codes),16)
+        self.assertEqual(len(set(codes)),16)
+        self.assertEqual(len({p[0] for p in PRODUCTS}),len(PRODUCTS))
+        self.assertEqual(len(UNCALIBRATED_PACKAGES),9)
+        form={"food_market":"bo-site-market","fuel_market":"bo-site-bp",
+              "quote_rice-imported-50kg":"850/820/800","quote_vegetable-oil-batta":"870",
+              "quote_pepper-raw-cup":"15","quote_petrol-l":"40",
+              "quote_maize-cup":""}
+        raw=field_evidence.basket_csv(form,set(codes),{"bo-site-market"},{"bo-site-bp"})
+        rows=field_evidence.parse(raw,DAY,DAY)
+        self.assertEqual(len(rows),4)
+        self.assertEqual({r[1]:r[3] for r in rows}["rice-imported-50kg"],Decimal(820))
+        self.assertEqual(next(r[0] for r in rows if r[1]=="petrol-l"),"bo-site-bp")
+        self.assertEqual(next(r[0] for r in rows if r[1]=="pepper-raw-cup"),"bo-site-market")
+        with self.assertRaises(ValueError):
+            field_evidence.basket_csv(dict(form,fuel_market="bo-site-market"),set(codes),{"bo-site-market"},{"bo-site-bp"})
+        with self.assertRaises(ValueError):
+            field_evidence.basket_csv(form,set(codes)-{"vegetable-oil-batta"},{"bo-site-market"},{"bo-site-bp"})
+
     def test_manual_admin_does_not_relax_field_staff_or_official_scope(self):
         site="bo-site-market"
         field.validate_field_quote("admin",site,DAY,"retail",manual_admin=True)
