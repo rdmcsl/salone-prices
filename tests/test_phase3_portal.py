@@ -435,5 +435,8 @@ def test_public_bo_field_bulletin_is_not_verified_data(monkeypatch):
     assert b"Bo City Market Prices" in home.data and b"Freetown Market Prices" in home.data
     assert b"not independently verified" in home.data and b"Bo City Central Market" in home.data
     assert b"870.00" in home.data and b"2,500.00" in home.data and b"Median: 820.00" in home.data
+    assert home.data.count(b'class="bo-quote" data-product=')==16
+    assert b"bo-fuel" in home.data and b"800.00" in home.data and b"450.00" in home.data
+    assert b"does not enter the price index" not in home.data
     assert get(client,"/api/prices").json["history"]==[]
     assert b"870" not in get(client,"/api/comparison.csv").data
