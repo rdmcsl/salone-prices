@@ -1,4 +1,4 @@
-"""Comparable market-day retail quotes; national official schedules are separate."""
+"""Public matched city-day retail quotes; unmatched observations remain in storage."""
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
@@ -40,12 +40,11 @@ def sponsor_link(value):
     return None
 
 
-def comparison(snapshot, category="Food", selected_date=None, product=None):
+def collect_quotes(snapshot, category="Food"):
     category = category if category in CATEGORIES else "Food"
     asof = date.fromisoformat(snapshot["as_of"]) if snapshot.get("as_of") else None
-    quotes, national = {}, {}
+    quotes = {}
     site_quotes = defaultdict(dict)
-    dates = set()
     products = [p for p in PRODUCTS if p[0] not in EXCLUDED_PRODUCTS and (category == "All" or p[2] == category)]
     codes = {p[0] for p in products}
     for r in snapshot.get("history", []):
@@ -70,18 +69,13 @@ def comparison(snapshot, category="Food", selected_date=None, product=None):
             quote = dict(value=value, price=money(value), date=day.isoformat(), sources=sources,
                          name=name, unit=unit, age=(asof-day).days,
                          location=r.get("market",city), site_code=city)
-            if city == "national" and typ == "official" and cat == "Fuel":
-                if code not in national or national[code]["date"] < quote["date"]:
-                    national[code] = quote
-            elif typ == "retail" and code in codes:
+            if typ == "retail" and code in codes:
                 named_city = site_city(city)
                 if named_city in dict(CITIES) and r.get("market", "").strip() and r["market"] != city:
-                    dates.add(day.isoformat())
                     site_quotes[(code,named_city,day.isoformat())][city] = quote
                 elif city == BASELINE:
-                    dates.add(day.isoformat())
                     quote["sites"] = []
-                    quote["basis"] = "City-level source · named market unavailable"
+                    quote["basis"] = "Freetown city-level source · named market unavailable"
                     quotes[(code,city,day.isoformat())] = quote
         except (KeyError, ValueError, TypeError, InvalidOperation):
             continue
@@ -93,17 +87,29 @@ def comparison(snapshot, category="Food", selected_date=None, product=None):
         sources = list({(s["source_name"],s["source_url"]):s for q in sites for s in q["sources"]}.values())
         quotes[key] = dict(sites[0],value=value,price=money(value),sites=sites,sources=sources,
                            basis=(sites[0]["location"] if len(sites)==1 else f"Median of {len(sites)} named sites"))
-    days = sorted(dates, reverse=True)
-    selected = selected_date if selected_date in dates else (days[0] if days else None)
+    pairs = {(code, day) for code, city, day in quotes
+             if city == "bo" and (code, BASELINE, day) in quotes}
+    return asof, products, quotes, pairs
+
+
+def comparison(snapshot, category="Food", selected_date=None, product=None):
+    category = category if category in CATEGORIES else "Food"
+    asof, products, quotes, pairs = collect_quotes(snapshot, category)
+    days = sorted({day for _, day in pairs}, reverse=True)
+    # An explicitly requested day with no pairs stays empty; never silently
+    # use a different day for that request.
+    selected = selected_date if selected_date in days else (None if selected_date else (days[0] if days else None))
     previous = (date.fromisoformat(selected)-timedelta(days=7)).isoformat() if selected else None
     rows = []
     for code, name, cat, unit in products:
-        cells = {city: quotes.get((code, city, selected)) for city, _ in CITIES}
+        if (code, selected) not in pairs:
+            continue
+        cells = {city: quotes[(code, city, selected)] for city, _ in CITIES}
         changes = {}
         for city,_ in CITIES:
             current,prior = cells[city],quotes.get((code,city,previous))
             # Weekly variation is not comparable if the sampled site set changed.
-            if current and prior and {q["site_code"] for q in current["sites"]} == {q["site_code"] for q in prior["sites"]}:
+            if (code, previous) in pairs and current and prior and {q["site_code"] for q in current["sites"]} == {q["site_code"] for q in prior["sites"]}:
                 changes[city] = percent(difference(current,prior))
             else:
                 changes[city] = "—"
@@ -126,10 +132,48 @@ def comparison(snapshot, category="Food", selected_date=None, product=None):
     if featured is None:
         featured = next((r for r in rows if r["available"] >= 2), rows[0] if rows else None)
     return dict(category=category, categories=CATEGORIES, cities=CITIES, rows=rows, indices=indices,
-                dates=days, selected=selected, as_of=asof.isoformat() if asof else None,
+                dates=days, selected=selected, requested=selected_date, as_of=asof.isoformat() if asof else None,
                 age=(asof-date.fromisoformat(selected)).days if selected else None, previous=previous,
-                featured=featured, national=[national[p[0]] for p in PRODUCTS if p[0] in national],
+                featured=featured, national=[],
                 total=sum(r["available"] for r in rows), min_basket=MIN_BASKET)
 
 
-
+def matched_history(snapshot):
+    """Public history contains the same city-level matched pairs as the dashboard.
+    Site names and citations survive aggregation; underlying DB rows are untouched.
+    """
+    asof, _, quotes, pairs = collect_quotes(snapshot, "All")
+    series = defaultdict(list)
+    for code, day in sorted(pairs):
+        name, category, unit = CATALOG[code]
+        for city, label in CITIES:
+            q = quotes[(code, city, day)]
+            series[(code, city)].append(dict(
+                product_code=code, commodity=name, market_code=city, market=q["basis"],
+                district="Bo" if city=="bo" else "Western Area Urban",
+                unit=unit, category=category, price_type="retail", date=day,
+                price_nle=float(q["value"]), source_count=len(q["sources"]),
+                sources=q["sources"], site_names=[site["location"] for site in q["sites"]]))
+    current, historical, history = [], [], []
+    for (code,city), records in sorted(series.items()):
+        records.sort(key=lambda r:r["date"], reverse=True)
+        history.extend(records)
+        latest=records[0]
+        if (asof-date.fromisoformat(latest["date"])).days > 6:
+            historical.append(latest)
+            continue
+        prior_day=(date.fromisoformat(latest["date"])-timedelta(days=7)).isoformat()
+        prior=next((r for r in records if r["date"]==prior_day),None)
+        q=quotes[(code,city,latest["date"])]
+        p=quotes.get((code,city,prior_day))
+        if prior and {s["site_code"] for s in q["sites"]}!={s["site_code"] for s in p["sites"]}:
+            prior=None
+        delta=q["value"]-p["value"] if prior else None
+        pct=delta/p["value"]*100 if prior else None
+        current.append(dict(latest,previous_nle=prior["price_nle"] if prior else None,
+            previous_date=prior["date"] if prior else None,previous_sources=prior["sources"] if prior else [],
+            change_nle=float(delta) if delta is not None else None,
+            change_pct=float(round(pct,2)) if pct is not None else None,
+            status="BASELINE" if delta is None else "UP" if delta>0 else "DOWN" if delta<0 else "UNCHANGED"))
+    return dict(as_of=asof.isoformat() if asof else None,currency="SLE",
+                current=current,historical=historical,history=history)

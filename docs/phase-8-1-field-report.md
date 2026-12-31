@@ -63,3 +63,15 @@ Commodity photographs supplied by the user for visual illustration (pepper,
 cassava, onions) are cropped to emphasize the products and stripped of
 embedded metadata. They are not evidence of a specific price or of the
 collection date, and no price is inferred from them.
+
+
+## Phase 8.2 matched-only public data
+An approved observation is retained even if the other city has not reported.
+Public comparison, history, and CSV show only exact same-day, same-product,
+same-package retail pairs, with sources; national official schedules do not
+substitute for local prices. The dashboard defaults to the latest matched
+observation date across all categories; previous matched dates remain available.
+A new pair appears on refresh after independent approval, with no code change
+or database migration. The index uses at least three matched products; weekly
+changes require both cities to be matched exactly seven days earlier and
+unchanged site sets for each city's change. No prices are seeded by this update.
