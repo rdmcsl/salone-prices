@@ -34,3 +34,19 @@ merge main. The direct survey source still needs independent approval, and
 the intake administrator must be assigned to actual registered sites by a
 different authorized administrator. No auto-approval or self-assignment.
 Raw user reports should be entered in the private portal, not committed to Git.
+
+## Phase 8.4 public city reports
+The project owner explicitly authorized public display of the December 30, 2026
+Bo field report separately from independently approved prices. The site
+publishes that dated bulletin with original quotations, price ranges, medians,
+and named market/station, marked field-reported and not independently verified.
+It is a public editorial bulletin, not a database observation or automatic
+approval. No private staff identities or messages are stored in the bulletin.
+The city-only approved tables read the existing public-approved snapshot
+independently by package/location, with date, source and age. National schedules,
+Kenema, unapproved database submissions and fuel oil are excluded. The verified
+comparison and history APIs remain matched-only and never consume the bulletin.
+Uncalibrated local units do not enter the index. The underlying catalogue
+migration, assignments and independent source approval still apply to recurring
+GUI capture; a new user-authorized bulletin is not automatically published
+from the private review queue.

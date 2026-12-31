@@ -1,0 +1,24 @@
+{% macro approved_table(rows, city) %}
+{% if rows %}
+<div class="compare-scroll" tabindex="0" role="region" aria-label="{{ city }} approved prices"><table class="city-report-table">
+<thead><tr><th>Commodity / package</th><th>Market / station</th><th>Date</th><th>Price (NLe)</th><th>Source</th></tr></thead>
+<tbody>{% for r in rows %}<tr><th scope="row">{{ r.name }}<small>{{ r.unit }}</small></th><td>{{ r.location }}</td><td>{{ r.date }}{% if r.age>6 %}<small>Historical</small>{% endif %}</td><td><strong class="quote-price">{{ r.price }}</strong>{% if r.uncalibrated %}<small>Local measure</small>{% endif %}</td><td>{% for source in r.sources %}<a href="{{ source.source_url }}" target="_blank" rel="noopener noreferrer">{{ source.source_name }}</a>{% endfor %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="city-empty">{% if unavailable %}Approved price service temporarily unavailable.{% else %}No approved local retail quotations available yet.{% endif %}</p>{% endif %}
+{% endmacro %}
+<section class="market-panel market-table" id="bo-prices">
+<div class="market-section-heading"><div><h2>Bo City Market Prices</h2><p>Field report · {{ bo_day }} · New Leones (NLe)</p></div><span class="report-status field-status">Field-reported · not independently verified</span></div>
+{% if bo_report %}
+<p class="city-report-note">Source: project-owner supplied market quotations, Bo City Central Market and BP. All original vendor quotations are retained below. This dated report is not a verified database entry and does not enter the price index.</p>
+<div class="compare-scroll" tabindex="0" role="region" aria-label="Bo field report, 16 prices"><table class="city-report-table">
+<thead><tr><th>Category</th><th>Commodity / package</th><th>Reported price (NLe)</th><th>Market / station</th></tr></thead>
+<tbody>{% for r in bo_report %}<tr><td>{{ r.group }}</td><th scope="row">{{ r.name }}<small>{{ r.unit }}</small></th><td><strong class="quote-price">{{ r.quoted }}</strong>{% if r.originals|length>1 %}<small>Quotes: {{ r.originals|join(' · ') }}<br>Median: {{ r.median }}</small>{% endif %}</td><td>{{ r.location }}{% if r.uncalibrated %}<small>Uncalibrated local package</small>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="city-empty">Field report not yet available on this observation date.</p>{% endif %}
+<h3>Latest independently approved Bo retail prices</h3>
+{{ approved_table(city_reports.bo, 'Bo') }}
+</section>
+<section class="market-panel market-table" id="freetown-prices">
+<div class="market-section-heading"><div><h2>Freetown Market Prices</h2><p>Latest approved retail observation per package and reporting location. Dates may differ; historical observations are labelled.</p></div><span class="report-status approved-status">Independently approved</span></div>
+{{ approved_table(city_reports.freetown, 'Freetown') }}
+</section>

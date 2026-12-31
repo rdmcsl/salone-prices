@@ -350,7 +350,10 @@ def test_direct_field_evidence_approval_and_public_boundary(db,monkeypatch):
         assert evidence.status_code==200 and b"820" in evidence.data and b"850" in evidence.data
         assert b"admin01" not in evidence.data
         assert get(visitor,"/api/prices").json["history"]==[]
-        assert b"Test Market" not in get(visitor,"/?date="+day.isoformat()).data
+        unmatched_home=get(visitor,"/?date="+day.isoformat())
+        assert b"Test Market" in unmatched_home.data  # separately approved city quote
+        assert b"No matching approved prices yet" in unmatched_home.data
+        assert b"820" not in get(visitor,"/api/comparison.csv?date="+day.isoformat()).data
         ft=field_admin.register_site(db,"freetown","test-market","Freetown Test Market","market")
         pilot.assign(db,"admin01",ft,"admin02",True,True)
         raw_ft=f"market_code,product_code,quotes_nle\n{ft},rice-imported-50kg,800"
@@ -419,3 +422,18 @@ def test_grouped_market_entry_and_catalogue_migration(db,monkeypatch):
         for role in (operator,public):
             db.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
             db.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
+
+
+def test_public_bo_field_bulletin_is_not_verified_data(monkeypatch):
+    from datetime import date
+    from pricewatch import field,web
+    monkeypatch.setattr(field,"today_sl",lambda:date(2026,12,31))
+    monkeypatch.setattr(web,"get_snapshot",lambda:{"as_of":"2026-12-31","history":[]})
+    client=app.test_client()
+    home=get(client,"/")
+    assert home.status_code==200
+    assert b"Bo City Market Prices" in home.data and b"Freetown Market Prices" in home.data
+    assert b"not independently verified" in home.data and b"Bo City Central Market" in home.data
+    assert b"870.00" in home.data and b"2,500.00" in home.data and b"Median: 820.00" in home.data
+    assert get(client,"/api/prices").json["history"]==[]
+    assert b"870" not in get(client,"/api/comparison.csv").data
