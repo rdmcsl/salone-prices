@@ -2,6 +2,7 @@
 from datetime import date,timedelta
 from functools import wraps
 from pathlib import Path
+from urllib.parse import urlsplit
 import hashlib,hmac,json,os,secrets,csv,io
 import psycopg
 from psycopg.rows import dict_row
@@ -9,7 +10,7 @@ from flask import (Blueprint, current_app, request, session, g, render_template,
                    url_for, abort, flash, jsonify, make_response, Response)
 from werkzeug.security import check_password_hash,generate_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
-from . import store,portal_accounts,pilot,field,whatsapp,whatsapp_intake
+from . import store,portal_accounts,pilot,field,whatsapp,whatsapp_intake,field_evidence
 from .model import report,code
 from .catalog import DISTRICTS, MARKETS
 from .comparison import comparison, sponsor_link, EXCLUDED_PRODUCTS, CITIES
@@ -57,7 +58,7 @@ def csrf():
 
 @bp.context_processor
 def context():
-    return {"csrf_token":csrf, "portal_user":getattr(g,"portal_user",None),"pilot_mode":pilot.enabled(), "whatsapp_enabled":whatsapp.enabled(), "field_staff":field.staff(getattr(g,"portal_user",{}).get("username"))}
+    return {"csrf_token":csrf, "portal_user":getattr(g,"portal_user",None),"pilot_mode":pilot.enabled(), "whatsapp_enabled":whatsapp.enabled(), "field_evidence_enabled":bool(os.environ.get("PRICEWATCH_FIELD_EVIDENCE_ORIGIN") and os.environ.get("PRICEWATCH_FIELD_EVIDENCE_SOURCE_CODE")), "field_staff":field.staff(getattr(g,"portal_user",{}).get("username"))}
 
 def require_csrf():
     expected=session.get("csrf",""); supplied=request.form.get("csrf_token","")
@@ -264,7 +265,8 @@ def submit():
                 chosen=next((p for p in options["products"] if p["code"]==form["product_code"]),None)
                 form["unit"]=chosen["unit"] if chosen else ""
                 if request.form.get("confirm")!="yes":raise ValueError("confirmation required")
-                result=store.ingest(conn,[form],g.portal_user["username"],date.today())
+                result=store.ingest(conn,[form],g.portal_user["username"],field.today_sl(),
+                                    manual_admin=g.portal_user["role"]=="admin")
                 portal_accounts.audit(conn,g.portal_user["username"],"submit", "duplicate" if result["duplicates_skipped"] else "pending")
                 flash("Observation queued for independent review." if result["inserted_pending"] else "This exact observation already exists.","success")
                 return redirect(url_for("watch.portal"))
@@ -272,6 +274,86 @@ def submit():
     except (ValueError,psycopg.IntegrityError):
         return render_template("submit.html",**options,form=form,today=date.today().isoformat(),error="Observation not saved. Check the source verification, market assignment, evidence, date, product, amount, correction reference and confirmation."),400
     except psycopg.Error:abort(503)
+
+@bp.route("/portal/field-report", methods=["GET","POST"])
+@role_required("admin")
+def direct_field_report():
+    error=None; raw=""; observed=field.today_sl().isoformat()
+    try:
+        origin, source=field_evidence.settings()
+        with store.connect() as conn:
+            options=catalog(conn)
+            markets=[m for m in options["markets"] if field.site_city(m["code"]) in dict(CITIES)
+                     and pilot.assigned(conn,g.portal_user["username"],m["code"])]
+            products=[p for p in options["products"] if p["code"] not in EXCLUDED_PRODUCTS and p["code"] in field_evidence.CATALOG]
+            ready=pilot.eligible_source(conn,source)
+            if request.method=="POST":
+                raw=request.form.get("report","");observed=request.form.get("date","")
+                if request.form.get("mode")=="single":
+                    buf=io.StringIO()
+                    writer=csv.writer(buf)
+                    writer.writerow(field_evidence.HEADER)
+                    writer.writerow([request.form.get("market_code",""),request.form.get("product_code",""),request.form.get("quotes_nle","")])
+                    raw=buf.getvalue()
+                if request.form.get("confirm")!="yes" or not ready:
+                    raise ValueError("Confirm the actual observations and approved source")
+                inserted,duplicates=field_evidence.queue(conn,raw,date.fromisoformat(observed),field.today_sl(),
+                    g.portal_user["username"],origin,source)
+                flash(f"{inserted} field quotes queued for independent review; {duplicates} duplicates skipped.","success")
+                return redirect(url_for("watch.portal"))
+    except ValueError:
+        if request.method=="GET":
+            abort(503)
+        error="Report not saved. Check date, named site assignment, approved source, precise package, NLe amounts and confirmation."
+        markets=[];products=[];ready=False
+        # Preserve the form for correction without logging or storing the draft.
+        try:
+            with store.connect() as conn:
+                options=catalog(conn)
+                markets=[m for m in options["markets"] if field.site_city(m["code"]) in dict(CITIES)
+                         and pilot.assigned(conn,g.portal_user["username"],m["code"])]
+                products=[p for p in options["products"] if p["code"] not in EXCLUDED_PRODUCTS and p["code"] in field_evidence.CATALOG]
+                ready=pilot.eligible_source(conn,source)
+        except (ValueError,UnboundLocalError,psycopg.Error):
+            pass
+    except psycopg.Error:
+        abort(503)
+    return render_template("field_report.html",markets=markets,products=products,ready=ready,
+        observed=observed,today=field.today_sl().isoformat(),raw=raw,error=error),400 if error else 200
+
+
+@bp.get("/portal/field-evidence/<key>")
+@role_required("reviewer","admin")
+def private_field_evidence(key):
+    if not field_evidence.KEY.fullmatch(key):abort(404)
+    try:
+        with store.connect() as conn:
+            row=conn.execute("""SELECT e.quotes_nle,o.observed_on,o.price_sle,o.status,
+                       p.name AS product,p.unit,m.name AS market,s.name AS source
+                FROM pricewatch.field_evidence e JOIN pricewatch.observations o ON o.id=e.observation_id
+                JOIN pricewatch.products p ON p.code=o.product_code
+                JOIN pricewatch.markets m ON m.code=o.market_code
+                JOIN pricewatch.sources s ON s.code=o.source_code WHERE e.key=%s""",(key,)).fetchone()
+    except psycopg.Error:abort(503)
+    if not row:abort(404)
+    return render_template("field_evidence.html",row=row,private=True)
+
+
+@bp.get("/evidence/<key>")
+def public_field_evidence(key):
+    if not field_evidence.KEY.fullmatch(key) or os.environ.get("PRICEWATCH_PUBLIC_LIVE")!="true":abort(404)
+    dsn=os.environ.get("PRICEWATCH_PUBLIC_DATABASE_URL")
+    if not dsn:abort(503)
+    try:
+        with psycopg.connect(dsn,row_factory=dict_row,connect_timeout=5,
+                options="-c statement_timeout=10000 -c default_transaction_read_only=on") as conn:
+            row=conn.execute("SELECT * FROM pricewatch.public_field_evidence WHERE key=%s",(key,)).fetchone()
+    except psycopg.Error:abort(503)
+    if not row:abort(404)
+    response=make_response(render_template("field_evidence.html",row=row,private=False))
+    response.headers["Cache-Control"]="no-store"
+    return response
+
 
 @bp.route("/portal/sunday", methods=["GET","POST"])
 @role_required("reporter","admin")
@@ -426,6 +508,10 @@ def review_queue():
                 JOIN pricewatch.markets m ON m.code=o.market_code JOIN pricewatch.sources s ON s.code=o.source_code
                 WHERE o.status='pending' AND lower(o.submitted_by)<>%s ORDER BY o.id LIMIT 51 OFFSET %s""",
                 (g.portal_user["username"],offset)).fetchall()
+        for row in rows:
+            path=urlsplit(row["evidence_url"]).path
+            suffix=path.removeprefix("/price-watch/evidence/")
+            row["field_evidence_key"]=suffix if path.startswith("/price-watch/evidence/") and field_evidence.KEY.fullmatch(suffix) else None
         return render_template("review.html",rows=rows[:50],offset=offset,more=len(rows)>50)
     except psycopg.Error:abort(503)
 

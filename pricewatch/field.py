@@ -70,8 +70,8 @@ def latest_sunday(today):
     return today - timedelta(days=(today.weekday()+1) % 7)
 
 
-def validate_field_quote(user, market, observed_on, price_type):
+def validate_field_quote(user, market, observed_on, price_type, *, manual_admin=False):
     if staff(user) and not site_city(market):
         raise ValueError("Staff must use an assigned named survey site")
-    if site_city(market) and (observed_on.weekday() != 6 or price_type != "retail"):
-        raise ValueError("Named survey sites require actual Sunday retail observations")
+    if site_city(market) and (price_type != "retail" or (observed_on.weekday() != 6 and (not manual_admin or staff(user)))):
+        raise ValueError("Named survey sites require retail observations; only authorized manual administrators may enter non-Sunday dates")

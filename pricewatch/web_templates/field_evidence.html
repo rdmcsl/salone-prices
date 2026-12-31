@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Direct field survey evidence | Salone Price Watch{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Direct field survey evidence</h1><p>{{ row.market }} · {{ row.observed_on }}</p></div></div>
+<section class="card">
+{% if private %}<p><strong>Private review · {{ row.status }}</strong></p>{% else %}<p><strong>Independently approved observation</strong></p>{% endif %}
+<h2>{{ row.product }} — {{ row.unit }}</h2>
+<p>Source: {{ row.source }}. Field-reported retail quotations; not an official national price.</p>
+<p>Original NLe quotations: {% for q in row.quotes_nle %}{{ q }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+<p>Median NLe price: <strong>{{ row.price_sle }}</strong></p>
+<p>Compare only identical product, package, date and price type. The median is descriptive of this report, not a city-wide sample.</p></section>
+{% if private %}<a href="{{ url_for('watch.review_queue') }}">Return to review queue</a>{% else %}<a href="{{ url_for('watch.home') }}">Market dashboard</a>{% endif %}
+{% endblock %}

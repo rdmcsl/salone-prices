@@ -3,6 +3,7 @@ import os
 from datetime import date
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 import psycopg
 from psycopg.rows import dict_row
@@ -39,16 +40,22 @@ def add_source(conn, source_code, name, host):
     conn.execute("INSERT INTO pricewatch.sources(code,name,host) VALUES (%s,%s,%s)",
                  (source_code, name.strip(), host))
 
-def ingest(conn, rows, submitter, asof, return_ids=False):
+def ingest(conn, rows, submitter, asof, return_ids=False, *, manual_admin=False, internal_evidence=False):
     from . import pilot, field
     submitter = actor(submitter)
     inserted, duplicates = 0, 0
     ids=[]
     with conn.transaction():
+        if manual_admin:
+            pilot.account(conn,submitter,("admin",))
+        if internal_evidence and not manual_admin:
+            raise ValueError("Direct evidence requires a manual administrator")
         for index, row in enumerate(rows, 2):
             try:
                 r = validate(row, asof)
-                field.validate_field_quote(submitter, r["market_code"], r["observed_on"], r["price_type"])
+                if urlsplit(r["evidence_url"]).path.startswith("/price-watch/evidence/") and not internal_evidence:
+                    raise ValueError("Use the direct field-report register for internal evidence")
+                field.validate_field_quote(submitter, r["market_code"], r["observed_on"], r["price_type"], manual_admin=manual_admin)
                 product = conn.execute("SELECT unit FROM pricewatch.products WHERE code=%s",
                                        (r["product_code"],)).fetchone()
                 if not product or product["unit"] != r["unit"]:

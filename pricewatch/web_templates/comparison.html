@@ -9,6 +9,17 @@
   <aside class="hero-summary"><span>Verified city retail coverage</span><strong>{{ data.total }}</strong><span>quotes for selected date & category</span><hr><span>{{ data.selected or "Awaiting verified data" }}</span><b>{% if unavailable %}Data service unavailable{% elif data.age is none %}No city observations{% elif data.age > 6 %}Historical observations · {{ data.age }} days old{% else %}Within the latest 7 days{% endif %}</b></aside>
 </section>
 {% if unavailable %}<div class="market-alert" role="alert">The verified-price service is temporarily unavailable. No prices are being estimated. Please try again later.</div>{% elif data.age is none or data.age > 6 %}<div class="market-alert"><strong>No fresh prices for this selection.</strong> {% if data.selected %}Showing approved observations dated {{ data.selected }}, not today's retail prices. {% endif %}Missing quotes are not zero and never enter the comparison.</div>{% endif %}
+<section class="market-section">
+  <div class="market-section-heading"><div><h2>From the market</h2><p>Commodity photographs supplied for Salone Price Watch. Illustrative only; prices are independently reviewed.</p></div></div>
+  <div class="commodity-gallery">
+    {% for code,label,photo in [('pepper-kg','Pepper','pepper.jpg'),('cassava-kg','Cassava','cassava.jpg'),('onion-kg','Onions','onion.jpg')] %}
+    <a class="commodity-photo" href="{{ url_for('watch.home',category='Food',product=code) }}#compare">
+      <img src="{{ url_for('watch.static',filename='commodities/'+photo) }}" alt="{{ label }} for sale at a market" width="500" height="500" loading="lazy">
+      <strong>{{ label }}</strong>
+    </a>
+    {% endfor %}
+  </div>
+</section>
 <section id="compare" class="market-section">
   <div class="market-section-heading"><div><h2>Market price index</h2><p>Freetown = 100 · same-day matched retail basket · not official CPI</p></div><a class="market-button plain" href="{{ url_for('watch.comparison_csv',category=data.category,date=data.selected) }}">Download CSV ↓</a></div>
   <form method="get" action="{{ url_for('watch.home') }}#compare" class="market-filters">

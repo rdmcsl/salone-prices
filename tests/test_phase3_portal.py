@@ -302,3 +302,54 @@ def test_whatsapp_private_queue_to_independent_review(db,monkeypatch):
     finally:
         db.execute("DROP OWNED BY wa_test_operator,wa_test_public")
         db.execute("DROP ROLE wa_test_operator,wa_test_public")
+
+
+def test_direct_field_evidence_approval_and_public_boundary(db,monkeypatch):
+    from datetime import timedelta
+    from pricewatch import field,field_admin,pilot,field_evidence
+    from psycopg import sql
+    from uuid import uuid4
+    operator,public=("pw81_op_"+uuid4().hex[:10],"pw81_pub_"+uuid4().hex[:10])
+    try:
+        for role in (operator,public):
+            db.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(role)))
+        pilot.migrate(db)
+        for v in (4,5):
+            db.execute("INSERT INTO pricewatch.schema_version(version) VALUES (%s) ON CONFLICT DO NOTHING",(v,))
+        field_evidence.migrate(db,operator,public,test=True)
+        field_evidence.migrate(db,operator,public,test=True)
+        assert not db.execute("SELECT has_table_privilege(%s,'pricewatch.field_evidence','SELECT') AS allowed",(public,)).fetchone()["allowed"]
+        assert db.execute("SELECT has_table_privilege(%s,'pricewatch.public_field_evidence','SELECT') AS allowed",(public,)).fetchone()["allowed"]
+        monkeypatch.setenv("PRICEWATCH_PILOT_MODE","true")
+        monkeypatch.setenv("PRICEWATCH_FIELD_EVIDENCE_ORIGIN","https://example.org")
+        monkeypatch.setenv("PRICEWATCH_FIELD_EVIDENCE_SOURCE_CODE","institution")
+        portal_accounts.create(db,"admin02",TEST_PASSWORD,"admin")
+        site=field_admin.register_site(db,"bo","test-market","Test Market","market")
+        pilot.assign(db,"admin01",site,"admin02",True,True)
+        pilot.verify_source(db,"institution","reviewer01","approved","test source evidence",True,True)
+        day=field.latest_sunday(field.today_sl())-timedelta(days=4)
+        raw=f"market_code,product_code,quotes_nle\n{site},rice-imported-50kg,850|820|800"
+        admin,reviewer,visitor=(app.test_client() for _ in range(3))
+        assert login(admin,"admin01").status_code==302
+        page=get(admin,"/portal/field-report")
+        assert page.status_code==200
+        payload=dict(csrf_token=token(page),date=day.isoformat(),report=raw,confirm="yes")
+        assert post(admin,"/portal/field-report",payload).status_code==302
+        assert post(admin,"/portal/field-report",payload).status_code==302
+        entry=db.execute("SELECT key,observation_id FROM pricewatch.field_evidence").fetchone()
+        assert db.execute("SELECT count(*) AS n FROM pricewatch.field_evidence").fetchone()["n"]==1
+        assert get(visitor,"/evidence/"+entry["key"]).status_code==404
+        assert get(visitor,"/portal/field-evidence/"+entry["key"]).status_code==302
+        assert login(reviewer,"reviewer01").status_code==302
+        assert b"820" in get(reviewer,"/portal/field-evidence/"+entry["key"]).data
+        with pytest.raises(ValueError):
+            store.review(db,entry["observation_id"],"approved","admin01","self approval")
+        store.review(db,entry["observation_id"],"approved","reviewer01","independent test review")
+        evidence=get(visitor,"/evidence/"+entry["key"])
+        assert evidence.status_code==200 and b"820" in evidence.data and b"850" in evidence.data
+        assert b"admin01" not in evidence.data
+        assert b"Test Market" in get(visitor,"/?date="+day.isoformat()).data
+    finally:
+        for role in (operator,public):
+            db.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
+            db.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))

@@ -13,6 +13,9 @@ MARKETS = (
     ("makeni", "bombali", "Makeni"), ("koidu", "kono", "Koidu"),
 )
 PRODUCTS = (
+    ("rice-imported-25kg", "Imported rice", "Food", "25 kg bag"),
+    ("onion-25kg", "Onion", "Food", "25 kg bag"),
+    ("salt-25kg", "Salt", "Food", "25 kg package"),
     ("rice-imported-50kg", "Imported rice", "Food", "50 kg bag"),
     ("rice-local-50kg", "Local rice", "Food", "50 kg bag"),
     ("rice-imported-kg", "Imported rice", "Food", "kg"),

@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block title %}Submit observation | Salone Price Watch{% endblock %}
-{% block content %}<div class="page-head"><div><a href="{{ url_for('watch.portal') }}">← My workspace</a><h1>Submit a market price</h1><p>Enter the actual observed price, not an estimate. Submissions remain private until approved.</p></div></div>
+{% block content %}<div class="page-head"><div><a href="{{ url_for('watch.portal') }}">← My workspace</a><h1>Submit a market price</h1><p>Enter the actual observed price, not an estimate. Submissions remain private until approved. {% if portal_user.role == "admin" %}You may enter actual observations from any day; staff surveys remain Sunday-only.{% endif %}</p></div></div>
 {% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
 {% if not sources %}<div class="notice">No eligible source is available. Ask an administrator to register and verify a public evidence source.</div>{% endif %}{% if not markets %}<div class="notice">No active pilot market assignment. Complete onboarding with your administrator before submitting.</div>{% endif %}
 <section class="card"><form method="post" class="form-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
