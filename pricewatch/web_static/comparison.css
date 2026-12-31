@@ -39,3 +39,15 @@
 @media(max-width:660px){.bo-board{grid-template-columns:minmax(0,1fr)}.bo-grains{grid-column:auto}.bo-grains .bo-quote-list{display:block}.bo-fuel .bo-quote-list{grid-template-columns:1fr}.bo-fuel .bo-quote{padding:7px 10px}.bo-fuel .bo-quote-value strong{font-size:1.35rem}.bo-board-meta{gap:4px 10px}.bo-basket{padding:11px 12px}}
 @media(max-width:350px){.bo-quote{grid-template-columns:minmax(0,1fr)}.bo-quote-value{text-align:left;max-width:none}}
 @media print{.bo-basket{break-inside:avoid;box-shadow:none;animation:none}.bo-fuel{background:white;color:#183e31}#bo-prices .bo-fuel h3,.bo-fuel .bo-quote-item strong,.bo-fuel .bo-quote small,.bo-fuel-heading span,.bo-fuel .bo-quote-value strong{color:#183e31}}
+
+/* Compact, original-photo strip directly above the Bo price board. */
+.bcgc-status{color:#115b39;background:#dff4e7;border:1px solid #b9e3c8}
+.bo-market-gallery{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;background:#f1f7f2;border:1px solid #dce9df;border-radius:12px;padding:9px 14px;margin:0 0 12px}
+#bo-prices .bo-gallery-copy h3{font-size:1.02rem;margin:0 0 3px;color:#244c38}
+.bo-gallery-copy p{font-size:.8rem;line-height:1.4;color:#52695c}
+.bo-gallery-photos{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+.bo-gallery-photo{display:grid;gap:3px;text-align:center;color:#254c3b;font-size:.72rem;font-weight:700}
+.bo-gallery-photo img{width:54px;height:72px;object-fit:contain;display:block;border-radius:5px;background:#e4eee6;transition:box-shadow .2s,transform .2s}
+.bo-gallery-photo:hover img,.bo-gallery-photo:focus-visible img{box-shadow:0 0 0 2px #087958}
+@media(prefers-reduced-motion:no-preference){.bo-gallery-photo:hover img{transform:translateY(-2px)}}
+@media(max-width:660px){.bo-market-gallery{flex-direction:column;align-items:flex-start;gap:7px}.bo-gallery-photos{gap:12px}.bo-gallery-photo img{width:48px;height:64px}}

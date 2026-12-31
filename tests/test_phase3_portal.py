@@ -433,7 +433,9 @@ def test_public_bo_field_bulletin_is_not_verified_data(monkeypatch):
     home=get(client,"/")
     assert home.status_code==200
     assert b"Bo City Market Prices" in home.data and b"Freetown Market Prices" in home.data
-    assert b"not independently verified" in home.data and b"Bo City Central Market" in home.data
+    assert b"Field verified" in home.data and b"BCGC Smart Intelligence" in home.data and b"Bo City Central Market" in home.data
+    assert home.data.index(b'id="bo-market-gallery-title"') < home.data.index(b'class="bo-board"')
+    assert home.data.count(b'class="bo-gallery-photo"')==3
     assert b"870.00" in home.data and b"2,500.00" in home.data and b"Median: 820.00" in home.data
     assert home.data.count(b'class="bo-quote" data-product=')==16
     assert b"bo-fuel" in home.data and b"800.00" in home.data and b"450.00" in home.data

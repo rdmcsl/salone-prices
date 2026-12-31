@@ -10,17 +10,6 @@
 </section>
 {% if unavailable %}<div class="market-alert" role="alert">The verified-price service is temporarily unavailable. No prices are being estimated. Please try again later.</div>{% elif data.age is none or data.age > 6 %}<div class="market-alert"><strong>{% if not data.rows %}Awaiting matching verified Bo and Freetown prices.{% else %}No fresh matched prices for this selection.{% endif %}</strong> {% if data.selected %}Showing approved observations dated {{ data.selected }}, not today's retail prices. {% endif %}A product appears in the comparative index only after both cities have approved prices for the same date and package.</div>{% endif %}
 {% include "city_reports.html" %}
-<section class="market-section">
-  <div class="market-section-heading"><div><h2>From the market</h2><p>Original photographs supplied from the Bo market. No generated or stock images; photographs are not price evidence.</p></div></div>
-  <div class="commodity-gallery">
-    {% for code,label,photo in [('pepper-kg','Pepper','peper.JPG'),('cassava-kg','Cassava','cassava.JPG'),('onion-kg','Onions','onion.JPG')] %}
-    <article class="commodity-photo">
-      <img src="{{ url_for('watch.static',filename='commodities/originals/'+photo) }}" alt="{{ label }} for sale at a market" width="765" height="1020" loading="lazy">
-      <strong>{{ label }}</strong>
-    </article>
-    {% endfor %}
-  </div>
-</section>
 <section id="compare" class="market-section">
   <div class="market-section-heading"><div><h2>Market price index</h2><p>Freetown = 100 · same-day matched retail basket · not official CPI</p></div><a class="market-button plain" href="{{ url_for('watch.comparison_csv',category=data.category,date=data.requested or data.selected) }}">Download CSV ↓</a></div>
   <form method="get" action="{{ url_for('watch.home') }}#compare" class="market-filters">

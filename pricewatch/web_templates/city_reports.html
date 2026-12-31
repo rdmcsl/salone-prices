@@ -14,9 +14,17 @@
 {% else %}<p class="city-empty">{% if unavailable %}Approved price service temporarily unavailable.{% else %}No approved local retail quotations available yet.{% endif %}</p>{% endif %}
 {% endmacro %}
 <section class="market-panel market-table" id="bo-prices">
-<div class="market-section-heading"><div><h2>Bo City Market Prices</h2><p>Field report · {{ bo_day }} · New Leones (NLe)</p></div><span class="report-status field-status">Field-reported · not independently verified</span></div>
+<div class="market-section-heading"><div><h2>Bo City Market Prices</h2><p>Field report · {{ bo_day }} · New Leones (NLe)</p></div>{% if bo_report %}<span class="report-status bcgc-status">Field verified · BCGC Smart Intelligence</span>{% endif %}</div>
 {% if bo_report %}
-<p class="city-report-note">Source: project-owner supplied market quotations, Bo City Central Market and BP. All original vendor quotations are retained below.</p>
+<p class="city-report-note">Source: BCGC Smart Intelligence · Bo City Central Market and BP.</p>
+<section class="bo-market-gallery" aria-labelledby="bo-market-gallery-title">
+  <div class="bo-gallery-copy"><h3 id="bo-market-gallery-title">From the market</h3><p>Original photographs from the Bo market.</p></div>
+  <div class="bo-gallery-photos">{% for label,photo in [('Pepper','peper.JPG'),('Cassava','cassava.JPG'),('Onions','onion.JPG')] %}
+    <a class="bo-gallery-photo" href="{{ url_for('watch.static',filename='commodities/originals/'+photo) }}" target="_blank" rel="noopener noreferrer" aria-label="View original {{ label }} photograph">
+      <img src="{{ url_for('watch.static',filename='commodities/originals/'+photo) }}" alt="{{ label }} for sale at a market" width="765" height="1020"><span>{{ label }}</span>
+    </a>{% endfor %}
+  </div>
+</section>
 <div class="bo-board-meta"><span><strong>{{ bo_report|length }}</strong> reported prices · NLe</span><span>Food: Bo City Central Market</span><span>Fuel: BP station</span></div>
 <div class="bo-board" aria-label="Bo field report, {{ bo_report|length }} prices">
   <article class="bo-basket bo-pantry">
@@ -26,7 +34,7 @@
     {{ field_rows(bo_report|selectattr('group','equalto','Salt')|list) }}
   </article>
   <article class="bo-basket bo-produce">
-    <div class="bo-card-header"><h3>Onions and peppers</h3><div class="bo-photo-pair" aria-label="Original Bo market photographs"><img src="{{ url_for('watch.static',filename='commodities/originals/onion.JPG') }}" alt="Onions in Bo market" width="30" height="40"><img src="{{ url_for('watch.static',filename='commodities/originals/peper.JPG') }}" alt="Dry pepper in Bo market" width="30" height="40"></div></div>
+    <h3>Onions and peppers</h3>
     {{ field_rows(bo_report|selectattr('group','equalto','Onions and peppers')|list) }}
   </article>
   <article class="bo-basket bo-grains">
