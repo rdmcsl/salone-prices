@@ -13,7 +13,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from . import store,portal_accounts,pilot,field,whatsapp,whatsapp_intake,field_evidence
 from .model import report,code
 from .catalog import DISTRICTS, MARKETS
-from .comparison import comparison, sponsor_link, EXCLUDED_PRODUCTS, CITIES
+from .comparison import comparison, sponsor_link, EXCLUDED_PRODUCTS, CITIES, matched_history
 
 bp=Blueprint("watch",__name__,url_prefix="/price-watch",template_folder="web_templates",
              static_folder="web_static",static_url_path="/assets")
@@ -156,11 +156,11 @@ def home():
     except (OSError, ValueError, psycopg.Error):
         snapshot = {"history": []}
         error = True
-    data = comparison(snapshot, request.args.get("category", "Food"),
+    data = comparison(snapshot, request.args.get("category", "All"),
                       request.args.get("date"), request.args.get("product"))
     response = make_response(render_template("comparison.html", data=data, unavailable=error,
                       sponsor=sponsor_link(os.environ.get("PRICEWATCH_SPONSOR_URL", "")),
-                      fuel=comparison(snapshot,"Fuel")), 503 if error else 200)
+                      fuel=comparison(snapshot,"Fuel",request.args.get("date"))), 503 if error else 200)
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -175,7 +175,7 @@ def csv_text(value):
 @bp.get("/api/comparison.csv")
 def comparison_csv():
     try:
-        data = comparison(get_snapshot(), request.args.get("category", "Food"), request.args.get("date"))
+        data = comparison(get_snapshot(), request.args.get("category", "All"), request.args.get("date"))
     except (OSError, ValueError, psycopg.Error):
         return jsonify(error="Verified prices temporarily unavailable"),503
     buf = io.StringIO()
@@ -195,11 +195,7 @@ def comparison_csv():
                     headers={"Content-Disposition":"attachment; filename=salone-market-comparison.csv"})
 
 def public_history(snapshot):
-    def visible(r):
-        market=r.get("market_code","")
-        return (r.get("product_code") not in EXCLUDED_PRODUCTS and
-                (market in ("bo","freetown","national") or field.site_city(market) in dict(CITIES)))
-    return dict(snapshot, **{k:[r for r in snapshot.get(k,[]) if visible(r)] for k in ("current","historical","history")})
+    return matched_history(snapshot)
 
 @bp.get("/api/prices")
 def prices():

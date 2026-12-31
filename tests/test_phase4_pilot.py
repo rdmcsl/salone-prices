@@ -159,7 +159,7 @@ def test_staging_role_readiness_and_isolation(db,monkeypatch):
             store.ingest(restricted,[raw()],"reporter01",date.today())
             obs=store.pending(restricted)[0]["id"]
             store.review(restricted,obs,"approved","reviewer01","checked")
-        assert client.get("/price-watch/api/prices",base_url="https://localhost").json["current"][0]["price_nle"]==100
+        assert client.get("/price-watch/api/prices",base_url="https://localhost").json["history"]==[]
         execute("GRANT SELECT ON pricewatch.portal_users TO {}",public)
         assert "public_grants" in staging.readiness()
         # Reject owner even with correct database name.

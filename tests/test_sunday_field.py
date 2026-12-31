@@ -45,23 +45,25 @@ class FieldTests(unittest.TestCase):
                  quote("diesel-l","national",45,typ="official"),quote("fuel-oil-l","national",33.59,typ="official"),quote("fuel-oil-l","bo-site-a",35)]
         data=comparison(dict(as_of="2026-12-21",history=records),"Fuel")
         petrol=next(r for r in data["rows"] if r["code"]=="petrol-l")
-        diesel=next(r for r in data["rows"] if r["code"]=="diesel-l")
         self.assertEqual(petrol["cells"]["bo"]["value"],Decimal(43))
         self.assertEqual(len(petrol["cells"]["bo"]["sites"]),2)
         self.assertEqual(petrol["bo_ft"],"+7.5%")
         self.assertEqual(petrol["bo_ft_nle"],"+3.00")
-        self.assertIsNone(diesel["cells"]["bo"])
-        self.assertEqual(len(data["national"]),2)
+        self.assertEqual({r["code"] for r in data["rows"]},{"petrol-l"})
+        self.assertEqual(data["national"],[])
         self.assertNotIn("fuel-oil-l",{r["code"] for r in data["rows"]})
 
     def test_weekly_change_requires_same_site_set_and_same_day_city(self):
-        records=[quote("petrol-l","bo-site-a",42),quote("petrol-l","bo-site-b",44),
-                 quote("petrol-l","bo-site-a",40,day="2026-12-13"),
-                 quote("petrol-l","freetown-site-a",40,day="2026-12-19")]
+        records=[quote("petrol-l","bo-site-a",42,name="Test A"),quote("petrol-l","bo-site-b",44,name="Test B"),
+                 quote("petrol-l","bo-site-a",40,day="2026-12-13",name="Test A"),
+                 quote("petrol-l","freetown-site-a",40,day="2026-12-19",name="Test C")]
         data=comparison(dict(as_of="2026-12-21",history=records),"Fuel")
-        petrol=next(r for r in data["rows"] if r["code"]=="petrol-l")
+        self.assertEqual(data["rows"],[])
+        records += [quote("petrol-l","freetown-site-a",40,name="Test C"),quote("petrol-l","freetown-site-a",39,day="2026-12-13",name="Test C")]
+        data=comparison(dict(as_of="2026-12-21",history=records),"Fuel")
+        petrol=data["rows"][0]
         self.assertEqual(petrol["weekly"]["bo"],"—")
-        self.assertEqual(petrol["bo_ft"],"—")
+        self.assertEqual(petrol["bo_ft"],"+7.5%")
 
 if __name__=="__main__":unittest.main()
 

@@ -87,10 +87,11 @@ def test_reporter_review_dashboard_flow(db):
     assert get(public,"/api/prices").json["history"]==[]
     assert post(reviewer,"/portal/review/"+str(row["id"]),decision).status_code==302
     data=get(public,"/api/prices").json
-    assert data["current"][0]["price_nle"]==100
+    assert data["current"]==[] and data["history"]==[]
+    assert db.execute("SELECT status FROM pricewatch.observations WHERE id=%s",(row["id"],)).fetchone()["status"]=="approved"
     assert "reporter01" not in json.dumps(data) and "Evidence checked" not in json.dumps(data)
     csv_response=get(public,"/api/prices.csv")
-    assert b"100.0" in csv_response.data and b"reporter01" not in csv_response.data
+    assert b"100.0" not in csv_response.data and b"reporter01" not in csv_response.data
     assert b"approved" in get(reporter,"/portal").data
     assert get(reviewer,"/portal/review").status_code==200
 
@@ -242,7 +243,7 @@ def test_public_comparison_and_history_exclude_kenema(monkeypatch):
     assert b"Kenema" not in get(client,"/history/").data
     assert b"Kenema" not in get(client,"/api/comparison.csv?category=Fuel").data
     assert b"Kenema" not in get(client,"/api/prices.csv").data
-    assert {r["market_code"] for r in get(client,"/api/prices").json["history"]}=={"bo-site-test","freetown"}
+    assert {r["market_code"] for r in get(client,"/api/prices").json["history"]}=={"bo","freetown"}
 
 
 
@@ -348,7 +349,19 @@ def test_direct_field_evidence_approval_and_public_boundary(db,monkeypatch):
         evidence=get(visitor,"/evidence/"+entry["key"])
         assert evidence.status_code==200 and b"820" in evidence.data and b"850" in evidence.data
         assert b"admin01" not in evidence.data
+        assert get(visitor,"/api/prices").json["history"]==[]
+        assert b"Test Market" not in get(visitor,"/?date="+day.isoformat()).data
+        ft=field_admin.register_site(db,"freetown","test-market","Freetown Test Market","market")
+        pilot.assign(db,"admin01",ft,"admin02",True,True)
+        raw_ft=f"market_code,product_code,quotes_nle\n{ft},rice-imported-50kg,800"
+        assert post(admin,"/portal/field-report",dict(payload,report=raw_ft)).status_code==302
+        pending=db.execute("SELECT id FROM pricewatch.observations WHERE status='pending'").fetchone()
+        assert get(visitor,"/api/prices").json["history"]==[]
+        store.review(db,pending["id"],"approved","reviewer01","independent test review")
         assert b"Test Market" in get(visitor,"/?date="+day.isoformat()).data
+        assert b"+2.5%" in get(visitor,"/?date="+day.isoformat()).data
+        assert len(get(visitor,"/api/prices").json["history"])==2
+        assert b"820" in get(visitor,"/api/comparison.csv?date="+day.isoformat()).data
     finally:
         for role in (operator,public):
             db.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
