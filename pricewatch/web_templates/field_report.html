@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block title %}Direct field report | Salone Price Watch{% endblock %}
+{% block content %}
+<div class="page-head"><div><a href="{{ url_for('watch.portal') }}">My workspace</a><h1>Direct field report</h1><p>Record actual retail quotations on their observation date. This route is for administrators handling confirmed market reports, not a replacement for Sunday staff surveys.</p></div></div>
+{% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
+{% if not ready %}<div class="notice">The dedicated direct-field evidence source has not passed independent source review.</div>{% endif %}
+{% if not markets %}<div class="notice">No assigned Bo or Freetown named sites. Ask a different administrator to assign the registered market or station.</div>{% endif %}
+<section class="card"><h2>Add a new price</h2><form method="post" class="form-grid">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="mode" value="single">
+<label>Observation date<input type="date" name="date" max="{{ today }}" value="{{ observed }}" required></label>
+<label>Market or station<select name="market_code" required><option value="">Choose site</option>{% for m in markets %}<option value="{{ m.code }}">{{ m.name }}</option>{% endfor %}</select></label>
+<label class="wide">Commodity and package<select name="product_code" required><option value="">Choose exact quantity</option>{% for p in products %}<option value="{{ p.code }}">{{ p.name }} — {{ p.unit }}</option>{% endfor %}</select></label>
+<label class="wide">Price(s) in NLe<input name="quotes_nle" placeholder="40 or 800|820|850" required maxlength="240"><small>One price, or separate multiple comparable quotes with |.</small></label>
+<label class="check wide"><input type="checkbox" name="confirm" value="yes" required><span>Actual retail price(s), date, location, package and public sharing confirmed.</span></label>
+<div class="wide"><button class="primary" type="submit" {% if not ready or not markets %}disabled{% endif %}>Submit for verification</button></div></form></section>
+<section class="card"><h2>Paste several prices at once</h2>
+<form method="post" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Observation date<input type="date" name="date" max="{{ today }}" value="{{ observed }}" required></label>
+<label>Paste CSV (exact code and package; separate multiple prices with a vertical bar)
+<textarea name="report" rows="10" maxlength="16000" required placeholder="market_code,product_code,quotes_nle">{{ raw }}</textarea></label>
+<p>One row per site and product. Multiple independently observed comparable quotations become one median price; each original value stays in the evidence record. Do not include names, telephone numbers, or messages.</p>
+<label class="check"><input type="checkbox" name="confirm" value="yes" required><span>These are genuine comparable retail observations for the stated site, date and package; source methodology and public-sharing permissions have been checked.</span></label>
+<button class="primary" type="submit" {% if not ready or not markets %}disabled{% endif %}>Queue for independent review</button></form></section>
+<section class="card"><h2>Registered assigned sites</h2><ul>{% for m in markets %}<li>{{ m.name }} — <code>{{ m.code }}</code></li>{% else %}<li>None available</li>{% endfor %}</ul></section>
+<section class="card"><h2>Supported exact products and units</h2><ul>{% for p in products %}<li>{{ p.name }} — {{ p.unit }} — <code>{{ p.code }}</code></li>{% endfor %}</ul></section>
+{% endblock %}

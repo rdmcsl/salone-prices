@@ -216,3 +216,18 @@ photos, receipts, voice notes, unstructured messages, automated replies,
 reminders, and WhatsApp broadcasts are not implemented. Staff can send
 evidence separately to the administrator; never assume a quote is verified
 merely because it arrived through WhatsApp.
+
+## Phase 8.1 — Direct market report entry and commodity photos
+
+An enrolled, assigned administrator can record retail prices from Bo or
+Freetown for the actual observed day, including weekdays. Staff Sunday
+surveys and WhatsApp intake remain Sunday-only. The new direct report page
+at `/price-watch/portal/field-report` supports one-price entry or a batch
+paste and does not require an outside evidence website. All submissions are
+private until another authorized reviewer approves the observations.
+An approved citation displays the original comparable quotation(s), site,
+date, exact unit and median; the read-only role sees approved records only.
+This is direct field reporting, not an official or independently sampled
+city-wide price. No public price is seeded by deployment.
+
+See [Phase 8.1 operating instructions](docs/phase-8-1-field-report.md).
