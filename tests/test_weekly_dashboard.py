@@ -14,6 +14,12 @@ class WeeklyDashboardTests(unittest.TestCase):
         self.assertEqual([r["low_gap"]["pct"] for r in w["field"]["fuel"]],["2.56%","2.27%"])
         self.assertEqual([r["delta"] for r in w["field"]["provisional"]],["40.00","50.00"])
         self.assertEqual([r["higher"] for r in w["field"]["provisional"]],["Freetown","Freetown"])
+        matrix=w["field"]["matrix"]
+        self.assertEqual(len(matrix),23)
+        self.assertEqual(sum(bool(r["bo"]) for r in matrix),16)
+        self.assertEqual(sum(bool(r["ft"]) for r in matrix),14)
+        self.assertEqual(sum(r["missing_price"] for r in matrix),1)
+        self.assertIsNone(next(r for r in matrix if r["code"]=="onion-full-bag")["comparison"])
         self.assertIsNone(weekly_dashboard(snap,date(2027,1,1))["field"])
 
     def test_exact_week_no_carry_forward(self):
