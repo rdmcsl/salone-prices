@@ -12,6 +12,7 @@ from werkzeug.security import check_password_hash,generate_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 from . import store,portal_accounts,pilot,field,whatsapp,whatsapp_intake,field_evidence
 from .model import report,code
+from . import market_sites, bulk_market
 from .catalog import DISTRICTS, MARKETS
 from .comparison import comparison, sponsor_link, EXCLUDED_PRODUCTS, CITIES, matched_history
 from .catalog import FIELD_BASKET, UNCALIBRATED_PACKAGES
@@ -292,18 +293,27 @@ def direct_field_report():
     configured=True
     try:
         origin, source=field_evidence.settings()
-    except ValueError:
+    except (ValueError,csv.Error):
         configured=False
         origin,source="",""
     try:
         with store.connect() as conn:
             options=catalog(conn)
-            markets=[m for m in options["markets"] if field.site_city(m["code"]) in dict(CITIES)
+            markets=[m for m in options["markets"] if field.site_city(m["code"]) in field.CITY_DISTRICTS
                      and pilot.assigned(conn,g.portal_user["username"],m["code"])]
             products=[p for p in options["products"] if p["code"] not in EXCLUDED_PRODUCTS and p["code"] in field_evidence.CATALOG]
             ready=configured and pilot.eligible_source(conn,source)
             if request.method=="POST":
                 raw=request.form.get("report","");observed=request.form.get("date","")
+                if request.form.get("mode")=="spreadsheet":
+                    if request.form.get("confirm")!="yes" or not ready:
+                        raise ValueError("Confirm actual observations and source")
+                    upload=request.files.get("spreadsheet")
+                    if not upload: raise ValueError("Select a CSV file")
+                    value=upload.stream.read(160001).decode("utf-8-sig")
+                    inserted,duplicates=bulk_market.queue(conn,value,markets,field.today_sl(),g.portal_user["username"],origin,source)
+                    flash(f"{inserted} field quotes queued for independent review; {duplicates} duplicates skipped.","success")
+                    return redirect(url_for("watch.portal"))
                 if request.form.get("mode")=="basket":
                     basket_values={code:request.form.get("quote_"+code,"") for _, codes in FIELD_BASKET for code in codes}
                     food_market=request.form.get("food_market",""); fuel_market=request.form.get("fuel_market","")
@@ -311,6 +321,8 @@ def direct_field_report():
                     raw=field_evidence.basket_csv(request.form,{p["code"] for p in products},
                         {m["code"] for m in food_sites},{m["code"] for m in fuel_sites})
                 if request.form.get("mode")=="single":
+                    if request.form.get("city") and field.site_city(request.form.get("market_code","")) != request.form.get("city"):
+                        raise ValueError("City does not match selected site")
                     buf=io.StringIO()
                     writer=csv.writer(buf)
                     writer.writerow(field_evidence.HEADER)
@@ -322,7 +334,7 @@ def direct_field_report():
                     g.portal_user["username"],origin,source)
                 flash(f"{inserted} field quotes queued for independent review; {duplicates} duplicates skipped.","success")
                 return redirect(url_for("watch.portal"))
-    except ValueError:
+    except (ValueError,csv.Error):
         if request.method=="GET":
             abort(503)
         error="Report not saved. Check date, named site assignment, approved source, precise package, NLe amounts and confirmation."
@@ -331,7 +343,7 @@ def direct_field_report():
         try:
             with store.connect() as conn:
                 options=catalog(conn)
-                markets=[m for m in options["markets"] if field.site_city(m["code"]) in dict(CITIES)
+                markets=[m for m in options["markets"] if field.site_city(m["code"]) in field.CITY_DISTRICTS
                          and pilot.assigned(conn,g.portal_user["username"],m["code"])]
                 products=[p for p in options["products"] if p["code"] not in EXCLUDED_PRODUCTS and p["code"] in field_evidence.CATALOG]
                 ready=pilot.eligible_source(conn,source)
@@ -347,7 +359,35 @@ def direct_field_report():
     return render_template("field_report.html",markets=markets,products=products,ready=ready,basket=basket,
         food_sites=food_sites,fuel_sites=fuel_sites,
         basket_values=basket_values,food_market=food_market,fuel_market=fuel_market,
-        observed=observed,today=field.today_sl().isoformat(),raw=raw,error=error,configured=configured),400 if error else 200
+        cities=field.CITY_DISTRICTS, selected_city=request.form.get("city",""), observed=observed,today=field.today_sl().isoformat(),raw=raw,error=error,configured=configured),400 if error else 200
+
+
+@bp.route("/portal/markets",methods=["GET","POST"])
+@role_required("admin")
+def city_market_directory():
+    try:
+        with store.connect() as conn:
+            installed=market_sites.ready(conn)
+            if request.method=="POST":
+                if not installed: raise ValueError("Directory migration required")
+                actor=g.portal_user["username"]
+                if request.form.get("action")=="register":
+                    market_sites.register(conn,actor,request.form.get("city",""),request.form.get("name",""),request.form.get("kind","market"))
+                    flash("Site registered. A different administrator must assign it before prices can be entered.","success")
+                elif request.form.get("action")=="assign" and request.form.get("confirm")=="yes":
+                    if field.site_city(request.form.get("site","")) != request.form.get("city"):
+                        raise ValueError("City does not match site")
+                    market_sites.assign(conn,actor,request.form.get("username",""),request.form.get("site",""))
+                    flash("Site assignment saved.","success")
+                else: raise ValueError("Confirm assignment")
+                return redirect(url_for("watch.city_market_directory"))
+            sites=[m for m in conn.execute("SELECT code,name FROM pricewatch.markets ORDER BY name").fetchall() if field.site_city(m["code"])]
+            people=conn.execute("SELECT username FROM pricewatch.portal_users WHERE enabled AND role IN ('admin','reporter') AND username<>%s ORDER BY username",(g.portal_user["username"],)).fetchall()
+        return render_template("city_markets.html",cities=field.CITY_DISTRICTS,sites=sites,people=people,installed=installed)
+    except (ValueError,psycopg.errors.InvalidParameterValue,psycopg.IntegrityError):
+        flash("Market or assignment not saved. Check the city, name, account and independent assignment confirmation.","error")
+        return redirect(url_for("watch.city_market_directory"))
+    except psycopg.Error: abort(503)
 
 
 @bp.get("/portal/field-evidence/<key>")
@@ -394,13 +434,13 @@ def sunday_capture():
         with store.connect() as conn:
             options=catalog(conn)
             options["products"]=[p for p in options["products"] if p["code"] not in EXCLUDED_PRODUCTS]
-            options["markets"]=[m for m in options["markets"] if field.site_city(m["code"]) in dict(CITIES) and pilot.assigned(conn,g.portal_user["username"],m["code"])]
+            options["markets"]=[m for m in options["markets"] if field.site_city(m["code"]) in field.CITY_DISTRICTS and pilot.assigned(conn,g.portal_user["username"],m["code"])]
             options["sources"]=[s for s in options["sources"] if pilot.eligible_source(conn,s["code"])]
             if request.method=="POST":
                 form={k:request.form.get(k,"") for k in ("date","market_code","source_code","source_url")}
                 if request.form.get("confirm")!="yes":
                     raise ValueError("Confirm the survey")
-                if form["market_code"] not in {m["code"] for m in options["markets"]}:
+                if (request.form.get("city") and field.site_city(form["market_code"]) != request.form.get("city")) or form["market_code"] not in {m["code"] for m in options["markets"]}:
                     raise ValueError("Select an assigned survey site")
                 observed=date.fromisoformat(form["date"])
                 field.validate_field_quote(g.portal_user["username"],form["market_code"],observed,"retail")
@@ -422,7 +462,7 @@ def sunday_capture():
     except psycopg.Error:
         abort(503)
     return render_template("sunday.html",**options,form=form,today=today.isoformat(),
-                           sunday=field.latest_sunday(today).isoformat(),error=error),400 if error else 200
+                           cities=field.CITY_DISTRICTS, selected_city=request.form.get("city",""), sunday=field.latest_sunday(today).isoformat(),error=error),400 if error else 200
 
 
 @bp.route("/whatsapp/webhook",methods=["GET","POST"])
@@ -609,6 +649,7 @@ def pilot_status():
             sources=conn.execute("SELECT code,name,enabled,decision,reviewed_at FROM pricewatch.pilot_source_status ORDER BY name").fetchall()
         return render_template("pilot_status.html",summary=summary,sources=sources)
     except psycopg.Error:abort(503)
+
 
 
 

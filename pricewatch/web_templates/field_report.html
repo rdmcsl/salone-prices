@@ -3,19 +3,19 @@
 <div class="page-head"><div><a href="{{ url_for('watch.portal') }}">My workspace</a><h1>Enter market prices</h1><p>Record actual retail quotations on their observation date. Use this administrator form whenever actual prices arrive, including WhatsApp reports. Submit each city and each named market or station separately.</p></div></div>
 {% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
 {% if not configured %}<div class="notice error">Direct report setup is incomplete. The server needs its evidence origin and source code configured; submissions remain disabled.</div>{% elif not ready %}<div class="notice">The dedicated direct-field evidence source has not passed independent source review.</div>{% endif %}
-{% if not markets %}<div class="notice">No assigned Bo or Freetown named sites. Ask a different administrator to assign the registered market or station.</div>{% endif %}
+{% if not markets %}<div class="notice">No assigned named sites. Ask a different administrator to assign the registered market or station.</div>{% endif %}
 <section class="card market-entry">
 <h2>Daily or weekly market prices</h2>
 <p><strong>1. Choose the date and city locations. 2. Enter prices. 3. Submit for review.</strong> After approval, the dashboard updates automatically.</p>
 <p>Choose the actual observation date and reporting locations. Enter only the prices received; blank rows are not submitted. Separate multiple quotations with / or |.</p>
 {% if basket|length and not ready %}<p class="fine">The form is available for preview. Submission requires the approved survey source and assigned reporting site.</p>{% endif %}
-<form method="post" class="form-stack">
+<form method="post" class="form-stack" data-city-filter>
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="mode" value="basket">
 <div class="form-grid">
 <label>Observation date<input type="date" name="date" max="{{ today }}" value="{{ observed }}" required></label>
-<label>Food market<select name="food_market"><option value="">Choose named market</option>{% for m in food_sites %}<option value="{{ m.code }}" {% if food_market==m.code %}selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></label>
-<label>Fuel station<select name="fuel_market"><option value="">Choose named station</option>{% for m in fuel_sites %}<option value="{{ m.code }}" {% if fuel_market==m.code %}selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></label>
-</div>
+<label>City / location<select name="city" required><option value="">Choose city</option>{% for city in cities %}<option value="{{ city }}" {% if selected_city==city %}selected{% endif %}>{{ city|title }}</option>{% endfor %}</select></label><label>Food market<select name="food_market" data-sites><option value="">Choose named market</option>{% for m in food_sites %}<option data-city="{{ m.code.split('-site-')[0] }}" value="{{ m.code }}" {% if food_market==m.code %}selected{% endif %}>{{ m.name }}</option>{% endfor %}<option value="__other__">Other — register market</option></select></label>
+<label>Fuel station<select name="fuel_market" data-sites><option value="">Choose named station</option>{% for m in fuel_sites %}<option data-city="{{ m.code.split('-site-')[0] }}" value="{{ m.code }}" {% if fuel_market==m.code %}selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></label>
+<div><a data-other-link href="{{ url_for('watch.city_market_directory') }}">Manage markets / add Other</a></div></div>
 {% for group, items in basket %}
 <fieldset class="basket-group"><legend>{{ group }}</legend><div class="basket-list">
 {% for p in items %}
@@ -26,14 +26,20 @@
 <label class="check"><input type="checkbox" name="confirm" value="yes" required><span>Actual retail quotations, date, market or station, package and public-sharing permission confirmed.</span></label>
 <button class="primary" type="submit" {% if not ready or not markets %}disabled{% endif %}>Submit prices for independent review</button>
 </form></section>
-<section class="card"><h2>Add a different product or single price</h2><form method="post" class="form-grid">
+<section class="card"><h2>Add a different product or single price</h2><form method="post" class="form-grid" data-city-filter>
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="mode" value="single">
 <label>Observation date<input type="date" name="date" max="{{ today }}" value="{{ observed }}" required></label>
-<label>Market or station<select name="market_code" required><option value="">Choose site</option>{% for m in markets %}<option value="{{ m.code }}">{{ m.name }}</option>{% endfor %}</select></label>
+<label>City / location<select name="city" required><option value="">Choose city</option>{% for city in cities %}<option value="{{ city }}" {% if selected_city==city %}selected{% endif %}>{{ city|title }}</option>{% endfor %}</select></label><label>Market or station<select name="market_code" data-sites required><option value="">Choose site</option>{% for m in markets %}<option data-city="{{ m.code.split('-site-')[0] }}" value="{{ m.code }}">{{ m.name }}</option>{% endfor %}</select></label>
 <label class="wide">Commodity and package<select name="product_code" required><option value="">Choose exact quantity</option>{% for p in products %}<option value="{{ p.code }}">{{ p.name }} — {{ p.unit }}</option>{% endfor %}</select></label>
 <label class="wide">Price(s) in NLe<input name="quotes_nle" placeholder="40 or 800|820|850" required maxlength="240"><small>One price, or separate multiple comparable quotes with |.</small></label>
 <label class="check wide"><input type="checkbox" name="confirm" value="yes" required><span>Actual retail price(s), date, location, package and public sharing confirmed.</span></label>
 <div class="wide"><button class="primary" type="submit" {% if not ready or not markets %}disabled{% endif %}>Submit for verification</button></div></form></section>
+<section class="card"><h2>Upload Google Sheets prices</h2>
+<p><a href="https://docs.google.com/spreadsheets/d/17Af_8B8ULtpFiy8KlFLiRU9L_bReJHOFMh_hIy6mYac/edit" rel="noopener noreferrer" target="_blank">Open the shared Google Sheets price template</a>.</p><p>Download the completed Upload tab from Google Sheets as CSV (File → Download → Comma-separated values). One row per actual observation date and named site; leave unknown prices blank. Use the exact template headers. Register and assign new markets before upload.</p>
+<form method="post" enctype="multipart/form-data" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="mode" value="spreadsheet">
+<label>Price spreadsheet (.csv)<input type="file" name="spreadsheet" accept=".csv,text/csv" required></label>
+<label class="check"><input type="checkbox" name="confirm" value="yes" required><span>Actual dates, named sites, exact packages, comparable quotations and public-sharing permission confirmed.</span></label>
+<button class="primary" type="submit" {% if not ready or not markets %}disabled{% endif %}>Upload for independent review</button></form></section>
 <section class="card"><h2>Paste several prices at once</h2>
 <form method="post" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <label>Observation date<input type="date" name="date" max="{{ today }}" value="{{ observed }}" required></label>
@@ -45,3 +51,6 @@
 <section class="card"><h2>Registered assigned sites</h2><ul>{% for m in markets %}<li>{{ m.name }} — <code>{{ m.code }}</code></li>{% else %}<li>None available</li>{% endfor %}</ul></section>
 <section class="card"><h2>Supported exact products and units</h2><ul>{% for p in products %}<li>{{ p.name }} — {{ p.unit }} — <code>{{ p.code }}</code></li>{% endfor %}</ul></section>
 {% endblock %}
+
+
+{% block scripts %}<script src="{{ url_for('watch.static',filename='city_sites.js') }}" defer></script>{% endblock %}

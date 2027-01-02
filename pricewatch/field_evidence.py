@@ -42,7 +42,7 @@ def parse(raw, observed, today):
         if len(rows) >= MAX_ROWS or set(row) != set(HEADER) or any(v is None for v in row.values()):
             raise ValueError("Invalid row or report too long")
         market, product = code(row["market_code"]), code(row["product_code"])
-        if field.site_city(market) not in ("bo", "freetown") or product not in CATALOG or product == "fuel-oil-l":
+        if field.site_city(market) not in field.CITY_DISTRICTS or product not in CATALOG or product == "fuel-oil-l":
             raise ValueError("Use a registered named city site and exact supported product")
         if (market, product) in seen:
             raise ValueError("Combine multiple quotes in one row")
@@ -83,8 +83,10 @@ def basket_csv(form, available_codes, food_sites, fuel_sites):
             if market not in (fuel_sites if is_fuel else food_sites):
                 raise ValueError("Choose an assigned market or station for each group")
             used_cities.add(field.site_city(market))
+            if form.get("city") and form.get("city") != field.site_city(market):
+                raise ValueError("Selected market must match the city")
             if len(used_cities)>1:
-                raise ValueError("Submit Bo and Freetown separately")
+                raise ValueError("Submit each city separately")
             writer.writerow([market, product, raw.replace("/", "|")])
     return buf.getvalue()
 
@@ -200,3 +202,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

@@ -6,7 +6,7 @@ import hmac
 import os
 import re
 
-CITY_DISTRICTS = {"bo": "bo", "freetown": "western-urban", "kenema": "kenema"}
+CITY_DISTRICTS = {"bo": "bo", "freetown": "western-urban", "kenema": "kenema", "makeni": "bombali", "koidu": "kono"}
 SITE_TYPES = ("market", "station", "shop")
 STAFF_PREFIX = "field-"
 
@@ -75,3 +75,4 @@ def validate_field_quote(user, market, observed_on, price_type, *, manual_admin=
         raise ValueError("Staff must use an assigned named survey site")
     if site_city(market) and (price_type != "retail" or (observed_on.weekday() != 6 and (not manual_admin or staff(user)))):
         raise ValueError("Named survey sites require retail observations; only authorized manual administrators may enter non-Sunday dates")
+

@@ -18,7 +18,7 @@ class ReportTests(unittest.TestCase):
                       "bo-site-market,petrol-l,NaN","bo-site-market,petrol-l,-2",
                       "bo-site-market,petrol-l,40,extra",
                       "bo-site-market,petrol-l,40\nbo-site-market,petrol-l,45",
-                      "kenema-site-x,petrol-l,40","bo-site-market,fuel-oil-l,42"):
+                      "unknown-site-x,petrol-l,40","bo-site-market,fuel-oil-l,42"):
             with self.subTest(value=value),self.assertRaises(ValueError):
                 field_evidence.parse(HEADER+value,DAY,DAY)
         with self.assertRaises(ValueError):
@@ -60,3 +60,4 @@ class ReportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -476,3 +476,36 @@ def test_weekly_field_comparison_is_at_top(monkeypatch):
     assert b"Bo costs NLe 1.00 more (2.56%)" in home.data
     assert b"Freetown higher" in home.data
     assert get(client,"/api/prices").json["history"]==[]
+
+
+
+def test_city_market_directory_migration(db):
+    from pricewatch import market_sites, field_admin, pilot
+    from psycopg import sql
+    from uuid import uuid4
+    operator,public=("pw9_op_"+uuid4().hex[:10],"pw9_pub_"+uuid4().hex[:10])
+    try:
+        for role in (operator,public):
+            db.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(role)))
+        pilot.migrate(db)
+        db.execute("INSERT INTO pricewatch.schema_version(version) VALUES (8) ON CONFLICT DO NOTHING")
+        portal_accounts.create(db,"cityadmin02",TEST_PASSWORD,"admin")
+        old=field_admin.register_site(db,"bo","city-central","Bo City Central Market","market")
+        market_sites.migrate(db,operator,public,test=True)
+        market_sites.migrate(db,operator,public,test=True)
+        assert market_sites.register(db,"admin01","bo","Bo Central Market","market")==old
+        site=market_sites.register(db,"admin01","makeni","New Test Market","market")
+        assert site.startswith("makeni-site-")
+        assert market_sites.register(db,"admin01","makeni","New Test Market","market")==site
+        with pytest.raises(ValueError):
+            market_sites.assign(db,"admin01","admin01",site)
+        assert not pilot.assigned(db,"admin01",site)
+        market_sites.assign(db,"cityadmin02","admin01",site)
+        assert pilot.assigned(db,"admin01",site)
+        assert db.execute("SELECT has_function_privilege(%s,'pricewatch.register_city_site(text,text,text,text)','EXECUTE') AS allowed",(operator,)).fetchone()["allowed"]
+        assert not db.execute("SELECT has_function_privilege(%s,'pricewatch.register_city_site(text,text,text,text)','EXECUTE') AS allowed",(public,)).fetchone()["allowed"]
+        assert not db.execute("SELECT has_function_privilege(%s,'pricewatch.ensure_city_site(text,text,text)','EXECUTE') AS allowed",(operator,)).fetchone()["allowed"]
+    finally:
+        for role in (operator,public):
+            db.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
+            db.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))

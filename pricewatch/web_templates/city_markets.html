@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Market directory | Salone Price Watch{% endblock %}
+{% block content %}<div class="page-head"><div><a href="{{ url_for('watch.direct_field_report') }}">Back to price entry</a><h1>City market directory</h1><p>Register a named market or station, then have a different administrator assign it to a reporter or administrator. Public comparisons remain Bo vs Freetown.</p></div></div>
+{% if not installed %}<p class="notice">One-time owner migration is required to register markets and assign them here.</p>{% endif %}
+<section class="card"><h2>Add Other market or station</h2><form method="post" class="form-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="register">
+<label>City<select name="city" required><option value="">Choose city</option>{% for city in cities %}<option value="{{ city }}" {% if request.args.get('city')==city %}selected{% endif %}>{{ city|title }}</option>{% endfor %}</select></label>
+<label>Site type<select name="kind"><option value="market">Food / general market</option><option value="station">Fuel station</option></select></label>
+<label class="wide">Actual market or station name<input name="name" required minlength="2" maxlength="100"></label>
+<button type="submit" class="primary" {% if not installed %}disabled{% endif %}>Register site</button></form></section>
+<section class="card"><h2>Assign location access</h2><form method="post" class="form-grid" data-city-filter><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="assign">
+<label>City<select name="city" required><option value="">Choose city</option>{% for city in cities %}<option value="{{ city }}">{{ city|title }}</option>{% endfor %}</select></label>
+<label>Named site<select name="site" data-sites required><option value="">Choose site</option>{% for m in sites %}<option data-city="{{ m.code.split('-site-')[0] }}" value="{{ m.code }}">{{ m.name }}</option>{% endfor %}</select></label>
+<label>Account<select name="username" required><option value="">Choose different user</option>{% for p in people %}<option>{{ p.username }}</option>{% endfor %}</select></label>
+<label class="check wide"><input type="checkbox" name="confirm" value="yes" required><span>Orientation completed and consent confirmed; authorized assignment to this location.</span></label>
+<button class="primary" type="submit" {% if not installed %}disabled{% endif %}>Assign location</button></form></section>
+<section class="card"><h2>Registered sites</h2>{% for city in cities %}<h3>{{ city|title }}</h3><ul>{% for m in sites if m.code.startswith(city+'-site-') %}<li>{{ m.name }}</li>{% else %}<li>No registered sites yet.</li>{% endfor %}</ul>{% endfor %}</section>
+{% endblock %}{% block scripts %}<script src="{{ url_for('watch.static',filename='city_sites.js') }}" defer></script>{% endblock %}
