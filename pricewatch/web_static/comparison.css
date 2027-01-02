@@ -3,3 +3,113 @@
 
 
 .commodity-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.commodity-photo{display:block;background:white;border-radius:16px;overflow:hidden;border:1px solid #dce8e0;box-shadow:0 6px 20px #103e3010;text-decoration:none;color:#193b31}.commodity-photo img{width:100%;height:auto;aspect-ratio:3/4;object-fit:contain;display:block}.commodity-photo strong{display:block;padding:12px 15px;font-size:1rem}.commodity-photo:hover{outline:2px solid #0b6150}.commodity-photo:focus-visible{outline:3px solid #0b6150;outline-offset:3px}@media(max-width:640px){.commodity-gallery{gap:8px}.commodity-photo img{height:auto}.commodity-photo strong{font-size:.9rem;padding:10px}}
+
+.city-report-note{color:#4d665c;font-size:.93rem;line-height:1.5;margin:0 0 12px}.report-status{display:inline-block;padding:6px 10px;border-radius:8px;font-weight:700;font-size:.78rem;line-height:1.3}.field-status{color:#794e12;background:#fff1d9}.approved-status{color:#126142;background:#e4f4ea}.city-report-table th,.city-report-table td{vertical-align:top}.city-report-table small{display:block;line-height:1.4}.city-report-table td a{display:block;margin-bottom:3px}.city-empty{padding:12px;background:#f4f7f5;border-radius:8px;color:#526a60}.market-table h3{font-size:1.1rem;margin-top:24px}
+
+/* Compact Bo market board: actual field quotations, no price animation or estimates. */
+#bo-prices{background:linear-gradient(160deg,#f7fbf7 0%,#fff 42%);border-color:#cee2d3}
+.bo-board-meta{display:flex;flex-wrap:wrap;align-items:center;gap:7px 18px;padding:8px 12px;background:#e7f3eb;border-radius:10px;margin-bottom:13px;color:#244f3e;font-size:.82rem}
+.bo-board-meta strong{font-size:1.12rem;color:#086448}
+.bo-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+.bo-basket{min-width:0;border:1px solid #d6e5dc;border-radius:14px;background:white;padding:13px 14px;box-shadow:0 3px 12px #1a47380a;border-top:4px solid var(--basket-accent);transition:box-shadow .2s,transform .2s}
+.bo-pantry{--basket-accent:#bd8a27}.bo-produce{--basket-accent:#b94b3c}.bo-grains{--basket-accent:#1b8761}.bo-fuel{--basket-accent:#2875b5}
+#bo-prices .bo-basket h3{margin:0 0 4px;font-size:1.02rem;line-height:1.25;letter-spacing:-.025em;color:#183e31}
+#bo-prices .bo-basket .bo-subheading{margin-top:12px;padding-top:9px;border-top:1px solid #e0ebe4}
+.bo-card-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bo-photo-pair{display:flex;gap:3px;flex:none}.bo-photo-pair img{display:block;width:25px;height:33px;object-fit:contain;border-radius:4px}
+.bo-quote-list{list-style:none;margin:0;padding:0}
+.bo-quote{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px;padding:7px 0;border-bottom:1px solid #e6eee8}
+.bo-quote:last-child{border-bottom:0;padding-bottom:2px}
+.bo-quote-item strong{display:block;color:#203d31;font-size:.88rem;font-weight:750;line-height:1.3}
+.bo-quote small{display:block;font-size:.7rem;line-height:1.35;color:#52695c;overflow-wrap:anywhere}
+.bo-quote-item small{margin-top:2px}
+.bo-quote-value{text-align:right;min-width:0;max-width:160px}
+.bo-quote-value strong{display:block;font-size:clamp(.98rem,1.3vw,1.3rem);line-height:1.2;font-weight:850;letter-spacing:-.045em;font-variant-numeric:tabular-nums;color:#096246;white-space:nowrap}
+.bo-quote-value small{margin-top:2px;font-variant-numeric:tabular-nums}
+.bo-fuel{grid-column:1/-1;background:linear-gradient(115deg,#103d48,#125e5c);color:white;border-color:#367d7e;display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:center;padding:12px 17px}
+#bo-prices .bo-fuel h3{color:#fff}.bo-fuel-heading span{display:block;color:#d1e9e7;font-size:.75rem}
+.bo-fuel .bo-quote-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.bo-fuel .bo-quote{border:1px solid #ffffff40;border-radius:9px;background:#ffffff0f;padding:9px 12px;align-items:center}
+.bo-fuel .bo-quote-item strong,.bo-fuel .bo-quote small{color:#e6f5f2}
+.bo-fuel .bo-quote-value strong{color:#cdf88c;font-size:1.65rem}
+.bo-measure-note{font-size:.75rem;line-height:1.4;margin-top:9px;color:#52695c}
+@keyframes bo-board-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:no-preference){.bo-basket{animation:bo-board-enter .36s ease-out both}.bo-produce{animation-delay:.06s}.bo-grains{animation-delay:.12s}.bo-fuel{animation-delay:.18s}.bo-basket:hover{box-shadow:0 8px 22px #14523a18;transform:translateY(-2px)}}
+@media(max-width:1050px){.bo-board{grid-template-columns:repeat(2,minmax(0,1fr))}.bo-grains{grid-column:1/-1}.bo-grains .bo-quote-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px}.bo-fuel{grid-template-columns:1fr}.bo-quote-value strong{font-size:1.12rem}}
+@media(max-width:660px){.bo-board{grid-template-columns:minmax(0,1fr)}.bo-grains{grid-column:auto}.bo-grains .bo-quote-list{display:block}.bo-fuel .bo-quote-list{grid-template-columns:1fr}.bo-fuel .bo-quote{padding:7px 10px}.bo-fuel .bo-quote-value strong{font-size:1.35rem}.bo-board-meta{gap:4px 10px}.bo-basket{padding:11px 12px}}
+@media(max-width:350px){.bo-quote{grid-template-columns:minmax(0,1fr)}.bo-quote-value{text-align:left;max-width:none}}
+@media print{.bo-basket{break-inside:avoid;box-shadow:none;animation:none}.bo-fuel{background:white;color:#183e31}#bo-prices .bo-fuel h3,.bo-fuel .bo-quote-item strong,.bo-fuel .bo-quote small,.bo-fuel-heading span,.bo-fuel .bo-quote-value strong{color:#183e31}}
+
+/* Compact, original-photo strip directly above the Bo price board. */
+.bcgc-status{color:#115b39;background:#dff4e7;border:1px solid #b9e3c8}
+.bo-market-gallery{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;background:#f1f7f2;border:1px solid #dce9df;border-radius:12px;padding:9px 14px;margin:0 0 12px}
+#bo-prices .bo-gallery-copy h3{font-size:1.02rem;margin:0 0 3px;color:#244c38}
+.bo-gallery-copy p{font-size:.8rem;line-height:1.4;color:#52695c}
+.bo-gallery-photos{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+.bo-gallery-photo{display:grid;gap:3px;text-align:center;color:#254c3b;font-size:.72rem;font-weight:700}
+.bo-gallery-photo img{width:54px;height:72px;object-fit:contain;display:block;border-radius:5px;background:#e4eee6;transition:box-shadow .2s,transform .2s}
+.bo-gallery-photo:hover img,.bo-gallery-photo:focus-visible img{box-shadow:0 0 0 2px #087958}
+@media(prefers-reduced-motion:no-preference){.bo-gallery-photo:hover img{transform:translateY(-2px)}}
+@media(max-width:660px){.bo-market-gallery{flex-direction:column;align-items:flex-start;gap:7px}.bo-gallery-photos{gap:12px}.bo-gallery-photo img{width:48px;height:64px}}
+
+/* Freetown field report follows the same compact board without inventing matches. */
+#freetown-prices{background:linear-gradient(160deg,#f3f8fd 0%,#fff 42%);border-color:#cdddec}
+.ft-board-meta{background:#e8f1fa;color:#244b6f}.ft-board-meta strong{color:#185e99}
+#freetown-prices .bo-basket h3{margin:0 0 4px;font-size:1.02rem;line-height:1.25;letter-spacing:-.025em;color:#183e31}
+#freetown-prices .bo-basket .bo-subheading{margin-top:12px;padding-top:9px;border-top:1px solid #e0ebe4}
+.bo-quote-value .missing-field-price{font-size:.78rem;color:#786446;letter-spacing:0;font-weight:650}
+.ft-fuel{grid-column:1/-1;--basket-accent:#3184c6;background:linear-gradient(110deg,#103d59,#175c77);border-color:#497c9c;color:#fff;display:grid;gap:12px;padding:13px 16px}
+#freetown-prices .ft-fuel h3{color:#fff}
+.ft-fuel-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}.ft-fuel-heading span{font-size:.8rem;color:#d9edf8}
+.ft-stations{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.ft-station{min-width:0;padding:8px 11px;border:1px solid #ffffff46;background:#ffffff10;border-radius:9px}
+.ft-station h4{margin:0 0 5px;font-size:.9rem;color:#fff}
+.ft-station>div{display:flex;gap:6px;align-items:baseline;justify-content:space-between;font-variant-numeric:tabular-nums}
+.ft-station span{font-size:.77rem;color:#d9edf8}.ft-station strong{font-size:1.25rem;color:#cdefa2}
+@media(max-width:1050px){.ft-board .bo-grains{grid-column:auto}.ft-board .bo-grains .bo-quote-list{display:block}.ft-stations{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:660px){.ft-stations{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:350px){.ft-stations{grid-template-columns:1fr}}
+@media print{.ft-fuel{background:white;color:#183e31}#freetown-prices .ft-fuel h3,.ft-fuel-heading span,.ft-station h4,.ft-station span,.ft-station strong{color:#183e31}}
+
+/* Weekly comparison above individual city reports. */
+.weekly-dashboard{background:#fff;border:1px solid #d3e5dc;border-radius:22px;overflow:hidden;box-shadow:0 6px 24px #123d3014;margin-bottom:22px}
+.weekly-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:20px;padding:clamp(20px,3vw,34px);color:white;background:radial-gradient(ellipse at 95% 10%,#267f71 0,transparent 60%),linear-gradient(115deg,#0b343e,#11574b)}
+.weekly-header h1{font-size:clamp(2.1rem,4vw,3.5rem);margin:5px 0;letter-spacing:-.06em}
+.weekly-header p{color:#d7f0e6;font-size:.98rem}.weekly-header .weekly-kicker{font-size:.7rem;font-weight:800;letter-spacing:.1em;color:#b7ef98}
+.weekly-select{display:grid;grid-template-columns:auto auto;gap:5px 8px;align-items:end;min-width:0}.weekly-select label{grid-column:1/-1;color:#e0f4ec;font-size:.77rem}.weekly-select select{max-width:100%;min-width:0;background:#fff;padding:10px;border:1px solid #cadfd5;border-radius:8px;font-size:.84rem}.weekly-select .market-button{padding:8px 12px;min-height:40px}
+.weekly-nav{display:flex;flex-wrap:wrap;gap:8px 20px;padding:11px 25px;background:#eff7f2;border-bottom:1px solid #dcebe1}.weekly-nav a{font-weight:700;font-size:.83rem}
+.weekly-body{padding:clamp(15px,2.6vw,26px)}
+.weekly-report-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.weekly-report-heading h2{font-size:1.45rem}.weekly-report-heading h3{font-size:1.1rem}.weekly-report-heading p{font-size:.82rem;margin-top:4px}
+.weekly-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.weekly-stats>div{border:1px solid #e0ebe3;border-radius:12px;padding:9px 13px;background:#f5f9f6;display:flex;align-items:center;gap:8px}.weekly-stats strong{font-size:1.65rem;line-height:1.2;color:#0a7352}.weekly-stats span{font-size:.79rem;color:#39594a}
+.weekly-grid,.weekly-rice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.weekly-fuel-card{min-width:0;border:1px solid #dbe8e1;border-radius:14px;background:#fff;padding:14px 16px;border-top:4px solid #168a67}.weekly-fuel-card header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.weekly-fuel-card header small{font-size:.74rem;color:#527367}.weekly-fuel-card h3{font-size:1.13rem;letter-spacing:-.02em}
+.weekly-prices{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.weekly-prices>div{padding:8px 11px;border-radius:9px;background:#e9f4ec;border:1px solid #d6e6db;min-width:0}.weekly-prices>div+div{background:#e9f1fc;border-color:#d9e5f6}.weekly-prices span{display:block;font-size:.66rem;letter-spacing:.025em;font-weight:750;color:#416458}.weekly-prices strong{display:block;font-size:clamp(1.6rem,2.8vw,2.3rem);line-height:1.16;font-weight:850;letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:#096348}.weekly-prices>div+div strong{color:#195d9b}
+.weekly-result{display:inline-block;border-radius:6px;padding:4px 8px;font-weight:800;font-size:.78rem;white-space:nowrap}.weekly-result.bo-higher{color:#8d3f14;background:#ffedcc}.weekly-result.ft-higher{color:#1e5292;background:#e6effc}.weekly-result.equal{color:#176341;background:#e3f5e9}.weekly-gap{font-size:.81rem;font-weight:700;color:#345849;display:inline-block;margin-left:6px;white-space:nowrap}
+.weekly-sub{font-size:.75rem;color:#547065}.weekly-equal{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.weekly-best{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;background:#f0f6f1;padding:8px 10px;border-radius:8px;margin:10px 0 5px;font-size:.82rem;color:#20593c}.weekly-best strong{font-size:.81rem}
+.weekly-provisional{margin:16px 0 6px;padding:13px 15px;background:#fffbf3;border:1px solid #e9d9b4;border-radius:14px}.weekly-rice{background:#fff;border:1px solid #e8e1d3;border-radius:10px;padding:10px 12px}.weekly-rice h4{font-size:.92rem;margin:0}.weekly-rice .weekly-prices strong{font-size:1.55rem}.weekly-rice-gap{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.weekly-provisional>.weekly-sub{margin-top:9px}.weekly-method{font-size:.77rem;line-height:1.5;color:#567168;margin-top:12px}
+.weekly-approved-table .weekly-gap{display:block;margin-left:0;margin-top:4px}.weekly-approved-table details summary{cursor:pointer}
+@media(prefers-reduced-motion:no-preference){.weekly-fuel-card,.weekly-rice{animation:bo-board-enter .36s ease-out both}.weekly-fuel-card:nth-child(2),.weekly-rice:nth-child(2){animation-delay:.08s}}
+@media(max-width:660px){.weekly-header{padding:18px}.weekly-select{width:100%}.weekly-grid,.weekly-rice-grid{grid-template-columns:1fr}.weekly-stats{gap:6px}.weekly-stats>div{align-items:flex-start;flex-direction:column;padding:7px 9px;gap:3px}.weekly-stats span{font-size:.72rem}.weekly-nav{padding:10px 15px}.weekly-prices strong{font-size:1.65rem}.weekly-fuel-card{padding:12px}}
+
+/* All commodity prices: readable on desktop and small phones. */
+.weekly-simple-intro{font-size:.87rem;color:#36584a;margin-bottom:10px}
+.weekly-share-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}.weekly-share-actions .market-button{font-size:.82rem;min-height:40px}.weekly-share-actions span{font-size:.8rem;color:#176341}
+.weekly-all-table{border:1px solid #dce9e2;border-radius:12px;overflow:hidden;margin-bottom:18px}
+.weekly-all-table table{width:100%;border-collapse:collapse;table-layout:fixed}.weekly-all-table th,.weekly-all-table td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #e4ece6;overflow-wrap:anywhere}
+.weekly-all-table thead th{background:#123d3b;color:#fff;font-size:.83rem}.weekly-all-table thead th:first-child{width:25%}.weekly-all-table thead th:nth-child(2),.weekly-all-table thead th:nth-child(3){width:22%}
+.weekly-all-table .weekly-category th{background:#eaf5ee;color:#1f6548;font-size:.86rem;padding:7px 10px}
+.weekly-all-table tbody th{font-size:.92rem;color:#204b3a}.weekly-all-table tbody td strong{font-size:1.05rem;font-variant-numeric:tabular-nums}.weekly-all-table small{display:block;font-size:.74rem;line-height:1.35;color:#52695c;margin-top:3px}.weekly-all-table .weekly-bo strong{color:#08764e}.weekly-all-table .weekly-ft strong{color:#215c9f}
+.weekly-result.possible,.weekly-result.pending{background:#fff0cd;color:#82500b;white-space:normal}.weekly-result.awaiting{background:#eef1f4;color:#435566;white-space:normal}.weekly-no-quote{color:#788982}
+@media(max-width:650px){.weekly-all-table table,.weekly-all-table tbody{display:block}.weekly-all-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.weekly-all-table tr:not(.weekly-category){display:grid;grid-template-columns:1fr 1fr;padding:10px 11px;gap:7px;border-bottom:1px solid #dce9e2}.weekly-all-table tr:not(.weekly-category)>th,.weekly-all-table .weekly-meaning{grid-column:1/-1}.weekly-all-table td,.weekly-all-table th{padding:0;border:0}.weekly-all-table td[data-city]{background:#f5f8f6;padding:7px;border-radius:7px;min-width:0}.weekly-all-table td[data-city]::before{content:attr(data-city) " (NLe)";display:block;color:#52695c;font-size:.72rem;margin-bottom:3px}.weekly-all-table .weekly-category{display:block}.weekly-all-table .weekly-category th{display:block}.weekly-all-table .weekly-meaning{padding-top:4px}}
+@media print{.weekly-share-actions,.weekly-select,.weekly-nav{display:none}.weekly-all-table tr{break-inside:avoid}}
+
+/* Prominent, high-contrast column headers on every weekly report. */
+.weekly-dashboard .weekly-all-table thead th,.weekly-dashboard .weekly-approved-table thead th{
+ font-size:clamp(1.1rem,1.8vw,1.5rem);font-weight:900;letter-spacing:-.025em;
+ color:#fff;background:#123d3b;padding:16px 12px;text-transform:none;line-height:1.2
+}
+.weekly-dashboard .weekly-all-table thead th.weekly-bo{background:#096747}
+.weekly-dashboard .weekly-all-table thead th.weekly-ft{background:#205687}
+.weekly-all-table .weekly-category th{font-size:1rem;font-weight:850}
+.weekly-nav .weekly-entry-link{background:#12684c;color:#fff;padding:6px 11px;border-radius:7px;font-weight:800}
+@media(max-width:650px){.weekly-all-table td[data-city]::before{font-size:1rem;font-weight:850;color:#153c30}.weekly-all-table td.weekly-ft[data-city]::before{color:#205687}.weekly-all-table tbody th{font-size:1.05rem;font-weight:850}.weekly-all-table .weekly-category th{font-size:1.1rem}.weekly-all-table .weekly-meaning .weekly-result{font-size:.88rem}}

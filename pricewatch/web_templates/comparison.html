@@ -2,24 +2,9 @@
 {% block title %}Bo & Freetown | Salone Price Watch{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('watch.static',filename='comparison.css') }}">{% endblock %}
 {% block content %}
-<section class="market-hero">
-  <div><p class="market-kicker">SIERRA LEONE / MARKET INTELLIGENCE</p><h1>Know the price.<br>Shop smarter.</h1><p>Compare everyday prices across Bo and Freetown — with evidence behind every quote.</p>
-    <div class="market-actions"><a class="market-button bright" href="#compare">Compare prices</a><a class="market-button ghost" href="{{ url_for('watch.history') }}">Explore price history</a></div>
-  </div>
-  <aside class="hero-summary"><span>Verified matched retail coverage</span><strong>{{ data.rows|length }}</strong><span>products with prices in both cities</span><hr><span>{{ data.selected or "Awaiting verified data" }}</span><b>{% if unavailable %}Data service unavailable{% elif data.age is none %}No matched city observations{% elif data.age > 6 %}Historical observations · {{ data.age }} days old{% else %}Within the latest 7 days{% endif %}</b></aside>
-</section>
-{% if unavailable %}<div class="market-alert" role="alert">The verified-price service is temporarily unavailable. No prices are being estimated. Please try again later.</div>{% elif data.age is none or data.age > 6 %}<div class="market-alert"><strong>{% if not data.rows %}Awaiting matching verified Bo and Freetown prices.{% else %}No fresh matched prices for this selection.{% endif %}</strong> {% if data.selected %}Showing approved observations dated {{ data.selected }}, not today's retail prices. {% endif %}A product appears only after both cities have approved prices for the same date and package.</div>{% endif %}
-<section class="market-section">
-  <div class="market-section-heading"><div><h2>From the market</h2><p>Original photographs supplied from the Bo market. No generated or stock images; photographs are not price evidence.</p></div></div>
-  <div class="commodity-gallery">
-    {% for code,label,photo in [('pepper-kg','Pepper','peper.JPG'),('cassava-kg','Cassava','cassava.JPG'),('onion-kg','Onions','onion.JPG')] %}
-    <article class="commodity-photo">
-      <img src="{{ url_for('watch.static',filename='commodities/originals/'+photo) }}" alt="{{ label }} for sale at a market" width="765" height="1020" loading="lazy">
-      <strong>{{ label }}</strong>
-    </article>
-    {% endfor %}
-  </div>
-</section>
+{% include "weekly_comparison.html" %}
+{% include "city_reports.html" %}
+{% if unavailable %}<div class="market-alert" role="alert">The verified-price service is temporarily unavailable. No prices are being estimated. Please try again later.</div>{% elif data.age is none or data.age > 6 %}<div class="market-alert"><strong>{% if not data.rows %}Awaiting matching verified Bo and Freetown prices.{% else %}No fresh matched prices for this selection.{% endif %}</strong> {% if data.selected %}Showing approved observations dated {{ data.selected }}, not today's retail prices. {% endif %}A product appears in the comparative index only after both cities have approved prices for the same date and package.</div>{% endif %}
 <section id="compare" class="market-section">
   <div class="market-section-heading"><div><h2>Market price index</h2><p>Freetown = 100 · same-day matched retail basket · not official CPI</p></div><a class="market-button plain" href="{{ url_for('watch.comparison_csv',category=data.category,date=data.requested or data.selected) }}">Download CSV ↓</a></div>
   <form method="get" action="{{ url_for('watch.home') }}#compare" class="market-filters">

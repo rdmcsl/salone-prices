@@ -27,7 +27,8 @@ def test_public_static_and_fail_closed(monkeypatch):
     client=app.test_client()
     assert client.get("/",base_url=BASE).status_code==302
     home=get(client,"/")
-    assert home.status_code==200 and b"Know the price" in home.data
+    assert home.status_code==200 and b'id="weekly-compare"' in home.data
+    assert b"Which city is selling higher?" in home.data
     assert "script-src 'self'" in home.headers["Content-Security-Policy"]
     assert get(client,"/api/prices").json["history"]==[]
     assert get(client,"/api/prices.csv").status_code==200
@@ -350,7 +351,10 @@ def test_direct_field_evidence_approval_and_public_boundary(db,monkeypatch):
         assert evidence.status_code==200 and b"820" in evidence.data and b"850" in evidence.data
         assert b"admin01" not in evidence.data
         assert get(visitor,"/api/prices").json["history"]==[]
-        assert b"Test Market" not in get(visitor,"/?date="+day.isoformat()).data
+        unmatched_home=get(visitor,"/?date="+day.isoformat())
+        assert b"Test Market" in unmatched_home.data  # separately approved city quote
+        assert b"No matching approved prices yet" in unmatched_home.data
+        assert b"820" not in get(visitor,"/api/comparison.csv?date="+day.isoformat()).data
         ft=field_admin.register_site(db,"freetown","test-market","Freetown Test Market","market")
         pilot.assign(db,"admin01",ft,"admin02",True,True)
         raw_ft=f"market_code,product_code,quotes_nle\n{ft},rice-imported-50kg,800"
@@ -385,7 +389,7 @@ def test_grouped_market_entry_and_catalogue_migration(db,monkeypatch):
         db.execute("DELETE FROM pricewatch.products WHERE code=ANY(%s)",(list(UNCALIBRATED_PACKAGES),))
         market_catalogue.migrate(db,test=True)
         market_catalogue.migrate(db,test=True)
-        assert db.execute("SELECT count(*) AS n FROM pricewatch.products WHERE code=ANY(%s)",(list(UNCALIBRATED_PACKAGES),)).fetchone()["n"]==9
+        assert db.execute("SELECT count(*) AS n FROM pricewatch.products WHERE code=ANY(%s)",(list(UNCALIBRATED_PACKAGES),)).fetchone()["n"]==len(UNCALIBRATED_PACKAGES)
         monkeypatch.setenv("PRICEWATCH_PILOT_MODE","true")
         monkeypatch.setenv("PRICEWATCH_FIELD_EVIDENCE_ORIGIN","https://example.org")
         monkeypatch.setenv("PRICEWATCH_FIELD_EVIDENCE_SOURCE_CODE","institution")
@@ -400,6 +404,7 @@ def test_grouped_market_entry_and_catalogue_migration(db,monkeypatch):
         page=get(admin,"/portal/field-report")
         assert b"Daily or weekly market prices" in page.data
         assert b"quote_vegetable-oil-batta" in page.data and b"quote_rice-imported-25kg" in page.data
+        assert b"quote_palm-oil-20l" in page.data and b"quote_sugar-25kg" in page.data and b"quote_cement-local-unspecified" in page.data
         assert b"<strong>Vegetable oil</strong>" in page.data
         assert b"<strong>Native (ruff) rice</strong>" in page.data
         payload={"csrf_token":token(page),"mode":"basket","date":field.today_sl().isoformat(),
@@ -415,6 +420,91 @@ def test_grouped_market_entry_and_catalogue_migration(db,monkeypatch):
         assert next(r for r in rows if r["product_code"]=="rice-imported-25kg")["price_sle"]==430
         assert next(r for r in rows if r["product_code"]=="petrol-l")["market_code"]==station
         assert get(app.test_client(),"/api/prices").json["history"]==[]
+    finally:
+        for role in (operator,public):
+            db.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
+            db.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
+
+
+def test_public_bo_field_bulletin_is_not_verified_data(monkeypatch):
+    from datetime import date
+    from pricewatch import field,web
+    monkeypatch.setattr(field,"today_sl",lambda:date(2026,12,31))
+    monkeypatch.setattr(web,"get_snapshot",lambda:{"as_of":"2026-12-31","history":[]})
+    client=app.test_client()
+    home=get(client,"/")
+    assert home.status_code==200
+    assert b"Bo City Market Prices" in home.data and b"Freetown Market Prices" in home.data
+    assert b"Field verified" in home.data and b"BCGC Smart Intelligence" in home.data and b"Bo City Central Market" in home.data
+    assert home.data.index(b'id="bo-market-gallery-title"') < home.data.index(b'class="bo-board"')
+    assert home.data.count(b'class="bo-gallery-photo"')==3
+    assert b"870.00" in home.data and b"2,500.00" in home.data and b"Median: 820.00" in home.data
+    assert home.data.count(b'class="bo-quote" data-product=')==16
+    assert b"bo-fuel" in home.data and b"800.00" in home.data and b"450.00" in home.data
+    assert b"does not enter the price index" not in home.data
+    assert get(client,"/api/prices").json["history"]==[]
+    assert b"870" not in get(client,"/api/comparison.csv").data
+
+
+def test_public_freetown_bulletin_is_separate_from_comparisons(monkeypatch):
+    from datetime import date
+    from pricewatch import field,web
+    monkeypatch.setattr(field,"today_sl",lambda:date(2027,1,2))
+    monkeypatch.setattr(web,"get_snapshot",lambda:{"as_of":"2027-01-02","history":[]})
+    client=app.test_client()
+    home=get(client,"/")
+    assert home.status_code==200
+    assert home.data.count(b'data-station=')==5
+    assert b"Zala" in home.data and b"39.00" in home.data and b"44.00" in home.data
+    assert b"Collection date and market name not yet supplied" in home.data
+    assert b"929.00" in home.data and b"Not reported" in home.data
+    assert get(client,"/api/prices").json["history"]==[]
+    assert b"860" not in get(client,"/api/comparison.csv").data
+
+
+def test_weekly_field_comparison_is_at_top(monkeypatch):
+    from datetime import date
+    from pricewatch import field,web
+    monkeypatch.setattr(field,"today_sl",lambda:date(2027,1,2))
+    monkeypatch.setattr(web,"get_snapshot",lambda:{"as_of":"2027-01-02","history":[]})
+    client=app.test_client()
+    home=get(client,"/")
+    assert home.status_code==200
+    assert home.data.index(b'id="weekly-compare"') < home.data.index(b'id="bo-prices"')
+    assert home.data.count(b'data-weekly-fuel=')==2
+    assert home.data.count(b'data-weekly-rice=')==2
+    assert b"Bo costs NLe 1.00 more (2.56%)" in home.data
+    assert b"Freetown higher" in home.data
+    assert get(client,"/api/prices").json["history"]==[]
+
+
+
+def test_city_market_directory_migration(db):
+    from pricewatch import market_sites, field_admin, pilot
+    from psycopg import sql
+    from uuid import uuid4
+    operator,public=("pw9_op_"+uuid4().hex[:10],"pw9_pub_"+uuid4().hex[:10])
+    try:
+        for role in (operator,public):
+            db.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(role)))
+        pilot.migrate(db)
+        db.execute("INSERT INTO pricewatch.schema_version(version) VALUES (8) ON CONFLICT DO NOTHING")
+        portal_accounts.create(db,"cityadmin02",TEST_PASSWORD,"admin")
+        old=field_admin.register_site(db,"bo","city-central","Bo City Central Market","market")
+        market_sites.migrate(db,operator,public,test=True)
+        market_sites.migrate(db,operator,public,test=True)
+        assert market_sites.register(db,"admin01","bo","Bo Central Market","market")==old
+        site=market_sites.register(db,"admin01","makeni","New Test Market","market")
+        assert site.startswith("makeni-site-")
+        assert market_sites.register(db,"admin01","makeni","New Test Market","market")==site
+        with pytest.raises(ValueError):
+            market_sites.assign(db,"admin01","admin01",site)
+        assert not pilot.assigned(db,"admin01",site)
+        market_sites.assign(db,"cityadmin02","admin01",site)
+        assert pilot.assigned(db,"admin01",site)
+        assert db.execute("SELECT has_function_privilege(%s,'pricewatch.register_city_site(text,text,text,text)','EXECUTE') AS allowed",(operator,)).fetchone()["allowed"]
+        assert not db.execute("SELECT has_function_privilege(%s,'pricewatch.register_city_site(text,text,text,text)','EXECUTE') AS allowed",(public,)).fetchone()["allowed"]
+        assert not db.execute("SELECT has_function_privilege(%s,'pricewatch.ensure_city_site(text,text,text)','EXECUTE') AS allowed",(operator,)).fetchone()["allowed"]
     finally:
         for role in (operator,public):
             db.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
