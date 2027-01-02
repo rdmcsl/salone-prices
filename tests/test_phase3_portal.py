@@ -458,3 +458,19 @@ def test_public_freetown_bulletin_is_separate_from_comparisons(monkeypatch):
     assert b"929.00" in home.data and b"Not reported" in home.data
     assert get(client,"/api/prices").json["history"]==[]
     assert b"860" not in get(client,"/api/comparison.csv").data
+
+
+def test_weekly_field_comparison_is_at_top(monkeypatch):
+    from datetime import date
+    from pricewatch import field,web
+    monkeypatch.setattr(field,"today_sl",lambda:date(2027,1,2))
+    monkeypatch.setattr(web,"get_snapshot",lambda:{"as_of":"2027-01-02","history":[]})
+    client=app.test_client()
+    home=get(client,"/")
+    assert home.status_code==200
+    assert home.data.index(b'id="weekly-compare"') < home.data.index(b'id="bo-prices"')
+    assert home.data.count(b'data-weekly-fuel=')==2
+    assert home.data.count(b'data-weekly-rice=')==2
+    assert b"Bo costs NLe 1.00 more (2.56%)" in home.data
+    assert b"Freetown higher" in home.data
+    assert get(client,"/api/prices").json["history"]==[]

@@ -1,0 +1,34 @@
+{% macro change_badge(r) %}<span class="weekly-result {{ r.tone }}">{{ r.higher }}{% if r.higher != "Equal" %} higher{% endif %}</span><small class="weekly-gap">{% if r.higher=="Equal" %}NLe 0.00 · 0.00%{% else %}NLe {{ r.delta }} · {{ r.pct }}{% endif %}</small>{% endmacro %}
+<section id="weekly-compare" class="weekly-dashboard" aria-label="Weekly city price comparison">
+  <header class="weekly-header">
+    <div><p class="weekly-kicker">SALONE PRICE WATCH · WEEKLY MARKET INTELLIGENCE</p><h1>Bo vs Freetown</h1><p>Which city is selling higher?</p></div>
+    <form class="weekly-select" method="get" action="{{ url_for('watch.home') }}#weekly-compare"><label for="weekly-week">Reporting week</label><select id="weekly-week" name="week">{% for w in weekly.options %}<option value="{{ w.value }}"{% if w.value==weekly.start %} selected{% endif %}>{{ w.label }}</option>{% endfor %}</select><button class="market-button bright" type="submit">View week</button></form>
+  </header>
+  <nav class="weekly-nav" aria-label="Price dashboard sections"><a href="#bo-prices">Bo market prices</a><a href="#freetown-prices">Freetown market prices</a><a href="#compare">Verified daily index</a><a href="{{ url_for('watch.history') }}">Price history</a></nav>
+  <div class="weekly-body">
+    {% if weekly.field %}
+    <div class="weekly-report-heading"><div><h2>Field price comparison</h2><p>Bo: observed {{ weekly.field.bo_date }} · Freetown: received {{ weekly.field.ft_received }} (collection date not supplied)</p></div><span class="report-status field-status">Weekly field snapshot</span></div>
+    <div class="weekly-stats"><div><strong>{{ weekly.field.fuel|length }}</strong><span>Comparable fuel products</span></div><div><strong>{{ weekly.field.provisional|length }}</strong><span>Rice package matches to confirm</span></div><div><strong>{{ weekly.rows|length }}</strong><span>Independently approved weekly pairs</span></div></div>
+    <div class="weekly-grid">{% for r in weekly.field.fuel %}
+      <article class="weekly-fuel-card" data-weekly-fuel="{{ r.code }}"><header><h3>{{ r.name }}</h3><small>NLe / litre</small></header>
+        <div class="weekly-prices"><div><span>BO · BP</span><strong>{{ r.bo }}</strong></div><div><span>FREETOWN · MEDIAN</span><strong>{{ r.ft }}</strong></div></div>
+        <div class="weekly-equal">{{ change_badge(r) }} <span class="weekly-sub">Median of 5 named Freetown stations</span></div>
+        <div class="weekly-best"><span>{{ r.low_station }} · {{ r.low_price }}</span><strong>{% if r.low_gap.higher=="Bo" %}Bo costs NLe {{ r.low_gap.delta }} more ({{ r.low_gap.pct }}){% elif r.low_gap.higher=="Freetown" %}Freetown costs NLe {{ r.low_gap.delta }} more ({{ r.low_gap.pct }}){% else %}Same price as Bo{% endif %}</strong></div>
+        <small class="weekly-sub">Freetown station range: {{ r.range }}</small>
+      </article>{% endfor %}</div>
+    <section class="weekly-provisional"><div class="weekly-report-heading"><div><h3>Rice — possible matches</h3><p>Same package weights; Freetown rice variety must be confirmed. Quote differences are provisional, not verified comparisons.</p></div><span class="report-status field-status">Confirmation needed</span></div>
+      <div class="weekly-rice-grid">{% for r in weekly.field.provisional %}
+      <article class="weekly-rice" data-weekly-rice="{{ r.code }}"><h4>{{ r.name }} · {{ r.unit }}</h4><div class="weekly-prices"><div><span>BO · MEDIAN</span><strong>{{ r.bo }}</strong></div><div><span>FREETOWN · REPORTED</span><strong>{{ r.ft }}</strong></div></div><div class="weekly-rice-gap">{{ change_badge(r) }}</div></article>
+      {% endfor %}</div>
+      <p class="weekly-sub">Onion bags, cups, oil containers and other unmatched packages are not used for price-gap calculations. Kerosene was not quoted in Freetown.</p>
+    </section>
+    {% endif %}
+    {% if weekly.rows %}<div class="weekly-report-heading"><div><h2>Independently approved weekly comparisons</h2><p>Latest actual observation in each city during the selected Monday–Sunday week; dates and sources shown.</p></div><span class="report-status approved-status">Approved</span></div>
+      <div class="compare-scroll" tabindex="0" role="region" aria-label="Approved weekly Bo Freetown price comparison"><table class="weekly-approved-table"><thead><tr><th scope="col">Product / package</th><th scope="col">Bo (NLe)</th><th scope="col">Freetown (NLe)</th><th scope="col">Which is higher?</th></tr></thead><tbody>
+      {% for r in weekly.rows %}<tr><th scope="row">{{ r.name }}<small>{{ r.unit }}</small></th>
+      {% for q,change in [(r.bo,r.bo_weekly),(r.ft,r.ft_weekly)] %}<td><strong class="quote-price">{{ q.price }}</strong><small>{{ q.date }} · {{ q.basis }}</small><small>Previous week: {{ change }}</small><details><summary>Sources</summary>{% for s in q.sources %}<a href="{{ s.source_url }}" target="_blank" rel="noopener noreferrer">{{ s.source_name }}</a>{% endfor %}</details></td>{% endfor %}<td>{{ change_badge(r) }}</td></tr>{% endfor %}
+      </tbody></table></div>
+    {% elif not weekly.field %}<p class="city-empty">No matching approved prices for this reporting week. Select another week or add reports for both cities.</p>{% endif %}
+    <p class="weekly-method">Price gaps use Freetown as the percentage baseline. Multiple vendor quotations or named stations are represented by the median; no cross-week carry-forward. Field snapshots remain separate from the approved index.</p>
+  </div>
+</section>
