@@ -51,3 +51,22 @@
 .bo-gallery-photo:hover img,.bo-gallery-photo:focus-visible img{box-shadow:0 0 0 2px #087958}
 @media(prefers-reduced-motion:no-preference){.bo-gallery-photo:hover img{transform:translateY(-2px)}}
 @media(max-width:660px){.bo-market-gallery{flex-direction:column;align-items:flex-start;gap:7px}.bo-gallery-photos{gap:12px}.bo-gallery-photo img{width:48px;height:64px}}
+
+/* Freetown field report follows the same compact board without inventing matches. */
+#freetown-prices{background:linear-gradient(160deg,#f3f8fd 0%,#fff 42%);border-color:#cdddec}
+.ft-board-meta{background:#e8f1fa;color:#244b6f}.ft-board-meta strong{color:#185e99}
+#freetown-prices .bo-basket h3{margin:0 0 4px;font-size:1.02rem;line-height:1.25;letter-spacing:-.025em;color:#183e31}
+#freetown-prices .bo-basket .bo-subheading{margin-top:12px;padding-top:9px;border-top:1px solid #e0ebe4}
+.bo-quote-value .missing-field-price{font-size:.78rem;color:#786446;letter-spacing:0;font-weight:650}
+.ft-fuel{grid-column:1/-1;--basket-accent:#3184c6;background:linear-gradient(110deg,#103d59,#175c77);border-color:#497c9c;color:#fff;display:grid;gap:12px;padding:13px 16px}
+#freetown-prices .ft-fuel h3{color:#fff}
+.ft-fuel-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}.ft-fuel-heading span{font-size:.8rem;color:#d9edf8}
+.ft-stations{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.ft-station{min-width:0;padding:8px 11px;border:1px solid #ffffff46;background:#ffffff10;border-radius:9px}
+.ft-station h4{margin:0 0 5px;font-size:.9rem;color:#fff}
+.ft-station>div{display:flex;gap:6px;align-items:baseline;justify-content:space-between;font-variant-numeric:tabular-nums}
+.ft-station span{font-size:.77rem;color:#d9edf8}.ft-station strong{font-size:1.25rem;color:#cdefa2}
+@media(max-width:1050px){.ft-board .bo-grains{grid-column:auto}.ft-board .bo-grains .bo-quote-list{display:block}.ft-stations{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:660px){.ft-stations{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:350px){.ft-stations{grid-template-columns:1fr}}
+@media print{.ft-fuel{background:white;color:#183e31}#freetown-prices .ft-fuel h3,.ft-fuel-heading span,.ft-station h4,.ft-station span,.ft-station strong{color:#183e31}}

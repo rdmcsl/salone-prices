@@ -442,3 +442,19 @@ def test_public_bo_field_bulletin_is_not_verified_data(monkeypatch):
     assert b"does not enter the price index" not in home.data
     assert get(client,"/api/prices").json["history"]==[]
     assert b"870" not in get(client,"/api/comparison.csv").data
+
+
+def test_public_freetown_bulletin_is_separate_from_comparisons(monkeypatch):
+    from datetime import date
+    from pricewatch import field,web
+    monkeypatch.setattr(field,"today_sl",lambda:date(2027,1,2))
+    monkeypatch.setattr(web,"get_snapshot",lambda:{"as_of":"2027-01-02","history":[]})
+    client=app.test_client()
+    home=get(client,"/")
+    assert home.status_code==200
+    assert home.data.count(b'data-station=')==5
+    assert b"Zala" in home.data and b"39.00" in home.data and b"44.00" in home.data
+    assert b"Collection date and market name not yet supplied" in home.data
+    assert b"929.00" in home.data and b"Not reported" in home.data
+    assert get(client,"/api/prices").json["history"]==[]
+    assert b"860" not in get(client,"/api/comparison.csv").data

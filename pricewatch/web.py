@@ -15,7 +15,7 @@ from .model import report,code
 from .catalog import DISTRICTS, MARKETS
 from .comparison import comparison, sponsor_link, EXCLUDED_PRODUCTS, CITIES, matched_history
 from .catalog import FIELD_BASKET, UNCALIBRATED_PACKAGES
-from .city_reports import bo_bulletin, latest_city_prices, BO_DAY
+from .city_reports import bo_bulletin, freetown_bulletin, latest_city_prices, BO_DAY
 
 bp=Blueprint("watch",__name__,url_prefix="/price-watch",template_folder="web_templates",
              static_folder="web_static",static_url_path="/assets")
@@ -163,6 +163,7 @@ def home():
     response = make_response(render_template("comparison.html", data=data, unavailable=error,
                       sponsor=sponsor_link(os.environ.get("PRICEWATCH_SPONSOR_URL", "")),
                       city_reports=latest_city_prices(snapshot), bo_report=bo_bulletin(field.today_sl()), bo_day=BO_DAY.isoformat(),
+                      ft_report=freetown_bulletin(field.today_sl()),
                       fuel=comparison(snapshot,"Fuel",request.args.get("date"))), 503 if error else 200)
     response.headers["Cache-Control"] = "no-store"
     return response

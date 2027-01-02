@@ -2,7 +2,7 @@
 <ul class="bo-quote-list">{% for r in rows %}
 <li class="bo-quote" data-product="{{ r.code }}">
   <div class="bo-quote-item"><strong>{{ r.name }}</strong><small>{{ r.unit }}</small></div>
-  <div class="bo-quote-value"><strong>{{ r.quoted }}</strong>{% if r.originals|length>1 %}<small>Quotes: {{ r.originals|join(' · ') }}</small><small>Median: {{ r.median }}</small>{% endif %}</div>
+  <div class="bo-quote-value"><strong{% if r.missing %} class="missing-field-price"{% endif %}>{{ r.quoted if not r.missing else "Not reported" }}</strong>{% if r.originals|length>1 %}<small>Quotes: {{ r.originals|join(' · ') }}</small><small>Median: {{ r.median }}</small>{% endif %}</div>
 </li>{% endfor %}</ul>
 {% endmacro %}
 {% macro approved_table(rows, city) %}
@@ -52,6 +52,35 @@
 {{ approved_table(city_reports.bo, 'Bo') }}
 </section>
 <section class="market-panel market-table" id="freetown-prices">
-<div class="market-section-heading"><div><h2>Freetown Market Prices</h2><p>Latest approved retail observation per package and reporting location. Dates may differ; historical observations are labelled.</p></div><span class="report-status approved-status">Independently approved</span></div>
+<div class="market-section-heading"><div><h2>Freetown Market Prices</h2>{% if ft_report %}<p>Field report received · {{ ft_report.received }} · New Leones (NLe)</p>{% else %}<p>Latest approved retail observations</p>{% endif %}</div>{% if ft_report %}<span class="report-status field-status">Field-reported</span>{% else %}<span class="report-status approved-status">Independently approved</span>{% endif %}</div>
+{% if ft_report %}
+<p class="city-report-note">Source: Freetown field report supplied to Salone Price Watch. Collection date and market name not yet supplied; fuel stations are identified below.</p>
+<div class="bo-board-meta ft-board-meta"><span><strong>{{ ft_report.priced }}</strong> reported prices · NLe</span><span>{{ ft_report.stations|length }} named fuel stations</span><span>{{ ft_report.missing }} missing price</span></div>
+<div class="bo-board ft-board" aria-label="Freetown field report">
+  <article class="bo-basket bo-pantry">
+    <h3>Cooking oil</h3>{{ field_rows(ft_report.rows|selectattr('group','equalto','Cooking oil')|list) }}
+    <h3 class="bo-subheading">Onions and peppers</h3>{{ field_rows(ft_report.rows|selectattr('group','equalto','Onions and peppers')|list) }}
+  </article>
+  <article class="bo-basket bo-grains">
+    <h3>Rice</h3>{{ field_rows(ft_report.rows|selectattr('group','equalto','Rice')|list) }}
+    <h3 class="bo-subheading">Sugar</h3>{{ field_rows(ft_report.rows|selectattr('group','equalto','Sugar')|list) }}
+  </article>
+  <article class="bo-basket bo-produce">
+    <h3>Pantry</h3>{{ field_rows(ft_report.rows|selectattr('group','equalto','Pantry')|list) }}
+    <h3 class="bo-subheading">Cement</h3>{{ field_rows(ft_report.rows|selectattr('group','equalto','Cement')|list) }}
+  </article>
+  <article class="bo-basket ft-fuel">
+    <div class="ft-fuel-heading"><h3>Petroleum</h3><span>NLe per litre · {{ ft_report.stations|length }} named stations</span></div>
+    <div class="ft-stations">{% for station in ft_report.stations %}
+      <div class="ft-station" data-station="{{ station.name }}"><h4>{{ station.name }}</h4>
+        <div><span>Petrol</span><strong>{{ station.petrol }}</strong></div>
+        <div><span>Diesel</span><strong>{{ station.diesel }}</strong></div>
+      </div>
+    {% endfor %}</div>
+  </article>
+</div>
+<p class="bo-measure-note">Oil volume is reported as 20 litres; rice and pepper varieties and other unconfirmed packages are retained as reported. No kerosene price was supplied. Missing values are not estimated.</p>
+{% endif %}
+<h3>Latest independently approved Freetown retail prices</h3><p class="city-report-note">Dates may differ; historical observations are labelled.</p>
 {{ approved_table(city_reports.freetown, 'Freetown') }}
 </section>

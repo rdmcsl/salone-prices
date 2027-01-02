@@ -3,7 +3,7 @@
 {% block head %}<link rel="stylesheet" href="{{ url_for('watch.static',filename='comparison.css') }}">{% endblock %}
 {% block content %}
 <section class="market-hero">
-  <div><p class="market-kicker">SIERRA LEONE / MARKET INTELLIGENCE</p><h1>Know the price.<br>Shop smarter.</h1><p>See market quotations from Bo and approved retail prices from both cities. Compare like-for-like prices when verified pairs are available.</p>
+  <div><p class="market-kicker">SIERRA LEONE / MARKET INTELLIGENCE</p><h1>Know the price.<br>Shop smarter.</h1><p>See field reports and approved retail prices from Bo and Freetown. Compare like-for-like prices when verified pairs are available.</p>
     <div class="market-actions"><a class="market-button bright" href="#bo-prices">Bo market prices</a><a class="market-button ghost" href="#freetown-prices">Freetown prices</a><a class="market-button ghost" href="#compare">Compare prices</a><a class="market-button ghost" href="{{ url_for('watch.history') }}">Explore price history</a></div>
   </div>
   <aside class="hero-summary"><span>Verified matched retail coverage</span><strong>{{ data.rows|length }}</strong><span>products with prices in both cities</span><hr><span>{{ data.selected or "Awaiting verified data" }}</span><b>{% if unavailable %}Data service unavailable{% elif data.age is none %}No matched city observations{% elif data.age > 6 %}Historical observations · {{ data.age }} days old{% else %}Within the latest 7 days{% endif %}</b></aside>
