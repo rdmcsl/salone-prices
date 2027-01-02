@@ -27,7 +27,8 @@ def test_public_static_and_fail_closed(monkeypatch):
     client=app.test_client()
     assert client.get("/",base_url=BASE).status_code==302
     home=get(client,"/")
-    assert home.status_code==200 and b"Know the price" in home.data
+    assert home.status_code==200 and b'id="weekly-compare"' in home.data
+    assert b"Which city is selling higher?" in home.data
     assert "script-src 'self'" in home.headers["Content-Security-Policy"]
     assert get(client,"/api/prices").json["history"]==[]
     assert get(client,"/api/prices.csv").status_code==200
