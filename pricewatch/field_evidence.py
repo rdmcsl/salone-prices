@@ -67,6 +67,7 @@ def basket_csv(form, available_codes, food_sites, fuel_sites):
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(HEADER)
+    used_cities=set()
     for _, codes in FIELD_BASKET:
         for product in codes:
             key = "quote_" + product
@@ -81,6 +82,9 @@ def basket_csv(form, available_codes, food_sites, fuel_sites):
             market = form.get("fuel_market" if is_fuel else "food_market", "")
             if market not in (fuel_sites if is_fuel else food_sites):
                 raise ValueError("Choose an assigned market or station for each group")
+            used_cities.add(field.site_city(market))
+            if len(used_cities)>1:
+                raise ValueError("Submit Bo and Freetown separately")
             writer.writerow([market, product, raw.replace("/", "|")])
     return buf.getvalue()
 

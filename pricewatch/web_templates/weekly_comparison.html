@@ -4,7 +4,7 @@
     <div><p class="weekly-kicker">SALONE PRICE WATCH · WEEKLY MARKET INTELLIGENCE</p><h1>Bo vs Freetown</h1><p>Which city is selling higher?</p></div>
     <form class="weekly-select" method="get" action="{{ url_for('watch.home') }}#weekly-compare"><label for="weekly-week">Reporting week</label><select id="weekly-week" name="week">{% for w in weekly.options %}<option value="{{ w.value }}"{% if w.value==weekly.start %} selected{% endif %}>{{ w.label }}</option>{% endfor %}</select><button class="market-button bright" type="submit">View week</button></form>
   </header>
-  <nav class="weekly-nav" aria-label="Price dashboard sections"><a href="#bo-prices">Bo market prices</a><a href="#freetown-prices">Freetown market prices</a><a href="#compare">Verified daily index</a><a href="{{ url_for('watch.history') }}">Price history</a></nav>
+  <nav class="weekly-nav" aria-label="Price dashboard sections"><a class="weekly-entry-link" href="{{ url_for('watch.portal') }}">Enter market prices (staff login)</a><a href="#bo-prices">Bo market prices</a><a href="#freetown-prices">Freetown market prices</a><a href="#compare">Verified daily index</a><a href="{{ url_for('watch.history') }}">Price history</a></nav>
   <div class="weekly-body">
     {% if not weekly.field %}<div class="weekly-share-actions"><button type="button" id="weekly-copy" class="market-button dark">Copy weekly report</button><button type="button" id="weekly-whatsapp" class="market-button plain">Share on WhatsApp</button><button type="button" id="weekly-facebook" class="market-button plain">Share on Facebook</button><span id="weekly-share-status" role="status"></span></div>{% endif %}
     {% if weekly.field %}

@@ -1,9 +1,9 @@
-"""Phase 8.3: add the nine local market packages without touching observations."""
+"""Add exact and report-only market packages without touching observations."""
 import getpass
 import os
 from pathlib import Path
 
-from .catalog import LOCAL_PACKAGE_PRODUCTS
+from .catalog import LOCAL_PACKAGE_PRODUCTS, ADDITIONAL_FIELD_PRODUCTS
 
 def migrate(conn, *, test=False):
     with conn.transaction():
@@ -12,12 +12,12 @@ def migrate(conn, *, test=False):
             raise ValueError("Wrong database")
         if not conn.execute("SELECT 1 FROM pricewatch.schema_version WHERE version=6").fetchone():
             raise ValueError("Phase 8.1 required")
-        for product in LOCAL_PACKAGE_PRODUCTS:
+        for product in LOCAL_PACKAGE_PRODUCTS + ADDITIONAL_FIELD_PRODUCTS:
             conn.execute("INSERT INTO pricewatch.products(code,name,category,unit) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING", product)
             found=conn.execute("SELECT code,name,category,unit FROM pricewatch.products WHERE code=%s",(product[0],)).fetchone()
             if tuple(found[k] for k in ("code","name","category","unit")) != product:
                 raise ValueError("Catalogue identity conflict")
-        conn.execute("INSERT INTO pricewatch.schema_version(version) VALUES (7) ON CONFLICT DO NOTHING")
+        conn.execute("INSERT INTO pricewatch.schema_version(version) VALUES (7),(8) ON CONFLICT DO NOTHING")
 
 def main():
     import psycopg
@@ -43,7 +43,7 @@ def main():
         with psycopg.connect(**config,row_factory=dict_row,sslmode="require",connect_timeout=15) as conn:
             check_identity(conn,config["user"])
             migrate(conn)
-        print("SUCCESS: Phase 8.3 market packages registered; existing observations unchanged.")
+        print("SUCCESS: All Bo and Freetown market packages registered; existing observations unchanged.")
         return 0
     except Exception:
         print("STOP: Verify staging owner connection, backup utilities and existing catalogue.")

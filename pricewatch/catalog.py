@@ -57,13 +57,34 @@ LOCAL_PACKAGE_PRODUCTS = (
     ("maize-cup", "Maize", "Food", "cup (local measure)"),
 )
 PRODUCTS += LOCAL_PACKAGE_PRODUCTS
-UNCALIBRATED_PACKAGES = frozenset(p[0] for p in LOCAL_PACKAGE_PRODUCTS)
+# Extra Freetown report packages. Unspecified grades/sizes stay report-only.
+ADDITIONAL_FIELD_PRODUCTS = (
+    ("vegetable-oil-20l", "Vegetable oil", "Food", "20 litres"),
+    ("palm-oil-20l", "Palm oil", "Food", "20 litres"),
+    ("oil-unspecified-20l", "Oil (type not supplied)", "Food", "20 litres"),
+    ("rice-unspecified-50kg", "Rice (type not supplied)", "Food", "50 kg bag"),
+    ("rice-unspecified-25kg", "Rice (type not supplied)", "Food", "25 kg bag"),
+    ("rice-unspecified-cup", "Rice (type not supplied)", "Food", "cup (local measure)"),
+    ("pepper-unspecified-cup", "Pepper (type not supplied)", "Food", "cup (local measure)"),
+    ("tomato-tin-unspecified", "Tin tomato", "Food", "tin (size not supplied)"),
+    ("salt-sachet-unspecified", "Salt", "Food", "sachet (weight not supplied)"),
+    ("sugar-50kg", "Sugar", "Food", "50 kg bag"),
+    ("sugar-25kg", "Sugar", "Food", "25 kg bag"),
+    ("cement-imported-unspecified", "Imported cement", "Construction", "package/grade not supplied"),
+    ("cement-local-unspecified", "Local cement", "Construction", "package/grade not supplied"),
+)
+PRODUCTS += ADDITIONAL_FIELD_PRODUCTS
+UNCALIBRATED_PACKAGES = frozenset(p[0] for p in LOCAL_PACKAGE_PRODUCTS) | frozenset(
+    p[0] for p in ADDITIONAL_FIELD_PRODUCTS if "unspecified" in p[0]
+)
 
 # One canonical code per package; existing codes are reused, not duplicated.
 FIELD_BASKET = (
-    ("Cooking oil", ("vegetable-oil-batta", "vegetable-oil-2gal", "vegetable-oil-1gal")),
-    ("Salt", ("salt-25kg",)),
-    ("Onions and peppers", ("onion-full-bag", "onion-25kg", "pepper-dry-cup", "pepper-raw-cup", "pepper-dry-full-bag")),
-    ("Rice and grains", ("rice-imported-50kg", "rice-imported-25kg", "rice-local-ruff-cup", "maize-cup")),
+    ("Cooking oil", ("vegetable-oil-batta", "vegetable-oil-2gal", "vegetable-oil-1gal", "vegetable-oil-20l", "palm-oil-20l", "oil-unspecified-20l")),
+    ("Salt", ("salt-25kg", "salt-sachet-unspecified")),
+    ("Pantry", ("tomato-tin-unspecified", "sugar-50kg", "sugar-25kg")),
+    ("Onions and peppers", ("onion-full-bag", "onion-25kg", "pepper-dry-cup", "pepper-raw-cup", "pepper-dry-full-bag", "pepper-unspecified-cup")),
+    ("Rice and grains", ("rice-imported-50kg", "rice-imported-25kg", "rice-local-ruff-cup", "maize-cup", "rice-unspecified-50kg", "rice-unspecified-25kg", "rice-unspecified-cup")),
     ("Petroleum", ("petrol-l", "diesel-l", "kerosene-l")),
+    ("Construction", ("cement-imported-425r-50kg", "cement-local-325r-50kg", "cement-imported-unspecified", "cement-local-unspecified")),
 )

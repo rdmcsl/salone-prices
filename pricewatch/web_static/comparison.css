@@ -102,3 +102,14 @@
 .weekly-result.possible,.weekly-result.pending{background:#fff0cd;color:#82500b;white-space:normal}.weekly-result.awaiting{background:#eef1f4;color:#435566;white-space:normal}.weekly-no-quote{color:#788982}
 @media(max-width:650px){.weekly-all-table table,.weekly-all-table tbody{display:block}.weekly-all-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.weekly-all-table tr:not(.weekly-category){display:grid;grid-template-columns:1fr 1fr;padding:10px 11px;gap:7px;border-bottom:1px solid #dce9e2}.weekly-all-table tr:not(.weekly-category)>th,.weekly-all-table .weekly-meaning{grid-column:1/-1}.weekly-all-table td,.weekly-all-table th{padding:0;border:0}.weekly-all-table td[data-city]{background:#f5f8f6;padding:7px;border-radius:7px;min-width:0}.weekly-all-table td[data-city]::before{content:attr(data-city) " (NLe)";display:block;color:#52695c;font-size:.72rem;margin-bottom:3px}.weekly-all-table .weekly-category{display:block}.weekly-all-table .weekly-category th{display:block}.weekly-all-table .weekly-meaning{padding-top:4px}}
 @media print{.weekly-share-actions,.weekly-select,.weekly-nav{display:none}.weekly-all-table tr{break-inside:avoid}}
+
+/* Prominent, high-contrast column headers on every weekly report. */
+.weekly-dashboard .weekly-all-table thead th,.weekly-dashboard .weekly-approved-table thead th{
+ font-size:clamp(1.1rem,1.8vw,1.5rem);font-weight:900;letter-spacing:-.025em;
+ color:#fff;background:#123d3b;padding:16px 12px;text-transform:none;line-height:1.2
+}
+.weekly-dashboard .weekly-all-table thead th.weekly-bo{background:#096747}
+.weekly-dashboard .weekly-all-table thead th.weekly-ft{background:#205687}
+.weekly-all-table .weekly-category th{font-size:1rem;font-weight:850}
+.weekly-nav .weekly-entry-link{background:#12684c;color:#fff;padding:6px 11px;border-radius:7px;font-weight:800}
+@media(max-width:650px){.weekly-all-table td[data-city]::before{font-size:1rem;font-weight:850;color:#153c30}.weekly-all-table td.weekly-ft[data-city]::before{color:#205687}.weekly-all-table tbody th{font-size:1.05rem;font-weight:850}.weekly-all-table .weekly-category th{font-size:1.1rem}.weekly-all-table .weekly-meaning .weekly-result{font-size:.88rem}}

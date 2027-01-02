@@ -289,14 +289,19 @@ def basket_sites(markets):
 @role_required("admin")
 def direct_field_report():
     error=None; raw=""; observed=field.today_sl().isoformat(); basket_values={}; food_market=""; fuel_market=""
+    configured=True
     try:
         origin, source=field_evidence.settings()
+    except ValueError:
+        configured=False
+        origin,source="",""
+    try:
         with store.connect() as conn:
             options=catalog(conn)
             markets=[m for m in options["markets"] if field.site_city(m["code"]) in dict(CITIES)
                      and pilot.assigned(conn,g.portal_user["username"],m["code"])]
             products=[p for p in options["products"] if p["code"] not in EXCLUDED_PRODUCTS and p["code"] in field_evidence.CATALOG]
-            ready=pilot.eligible_source(conn,source)
+            ready=configured and pilot.eligible_source(conn,source)
             if request.method=="POST":
                 raw=request.form.get("report","");observed=request.form.get("date","")
                 if request.form.get("mode")=="basket":
@@ -342,7 +347,7 @@ def direct_field_report():
     return render_template("field_report.html",markets=markets,products=products,ready=ready,basket=basket,
         food_sites=food_sites,fuel_sites=fuel_sites,
         basket_values=basket_values,food_market=food_market,fuel_market=fuel_market,
-        observed=observed,today=field.today_sl().isoformat(),raw=raw,error=error),400 if error else 200
+        observed=observed,today=field.today_sl().isoformat(),raw=raw,error=error,configured=configured),400 if error else 200
 
 
 @bp.get("/portal/field-evidence/<key>")

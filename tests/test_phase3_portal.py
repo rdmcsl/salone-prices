@@ -389,7 +389,7 @@ def test_grouped_market_entry_and_catalogue_migration(db,monkeypatch):
         db.execute("DELETE FROM pricewatch.products WHERE code=ANY(%s)",(list(UNCALIBRATED_PACKAGES),))
         market_catalogue.migrate(db,test=True)
         market_catalogue.migrate(db,test=True)
-        assert db.execute("SELECT count(*) AS n FROM pricewatch.products WHERE code=ANY(%s)",(list(UNCALIBRATED_PACKAGES),)).fetchone()["n"]==9
+        assert db.execute("SELECT count(*) AS n FROM pricewatch.products WHERE code=ANY(%s)",(list(UNCALIBRATED_PACKAGES),)).fetchone()["n"]==len(UNCALIBRATED_PACKAGES)
         monkeypatch.setenv("PRICEWATCH_PILOT_MODE","true")
         monkeypatch.setenv("PRICEWATCH_FIELD_EVIDENCE_ORIGIN","https://example.org")
         monkeypatch.setenv("PRICEWATCH_FIELD_EVIDENCE_SOURCE_CODE","institution")
@@ -404,6 +404,7 @@ def test_grouped_market_entry_and_catalogue_migration(db,monkeypatch):
         page=get(admin,"/portal/field-report")
         assert b"Daily or weekly market prices" in page.data
         assert b"quote_vegetable-oil-batta" in page.data and b"quote_rice-imported-25kg" in page.data
+        assert b"quote_palm-oil-20l" in page.data and b"quote_sugar-25kg" in page.data and b"quote_cement-local-unspecified" in page.data
         assert b"<strong>Vegetable oil</strong>" in page.data
         assert b"<strong>Native (ruff) rice</strong>" in page.data
         payload={"csrf_token":token(page),"mode":"basket","date":field.today_sl().isoformat(),

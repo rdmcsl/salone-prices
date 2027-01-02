@@ -1,11 +1,12 @@
 {% extends "base.html" %}{% block title %}Direct field report | Salone Price Watch{% endblock %}
 {% block content %}
-<div class="page-head"><div><a href="{{ url_for('watch.portal') }}">My workspace</a><h1>Direct field report</h1><p>Record actual retail quotations on their observation date. This route is for administrators handling confirmed market reports, not a replacement for Sunday staff surveys.</p></div></div>
+<div class="page-head"><div><a href="{{ url_for('watch.portal') }}">My workspace</a><h1>Enter market prices</h1><p>Record actual retail quotations on their observation date. Use this administrator form whenever actual prices arrive, including WhatsApp reports. Submit each city and each named market or station separately.</p></div></div>
 {% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
-{% if not ready %}<div class="notice">The dedicated direct-field evidence source has not passed independent source review.</div>{% endif %}
+{% if not configured %}<div class="notice error">Direct report setup is incomplete. The server needs its evidence origin and source code configured; submissions remain disabled.</div>{% elif not ready %}<div class="notice">The dedicated direct-field evidence source has not passed independent source review.</div>{% endif %}
 {% if not markets %}<div class="notice">No assigned Bo or Freetown named sites. Ask a different administrator to assign the registered market or station.</div>{% endif %}
 <section class="card market-entry">
 <h2>Daily or weekly market prices</h2>
+<p><strong>1. Choose the date and city locations. 2. Enter prices. 3. Submit for review.</strong> After approval, the dashboard updates automatically.</p>
 <p>Choose the actual observation date and reporting locations. Enter only the prices received; blank rows are not submitted. Separate multiple quotations with / or |.</p>
 {% if basket|length and not ready %}<p class="fine">The form is available for preview. Submission requires the approved survey source and assigned reporting site.</p>{% endif %}
 <form method="post" class="form-stack">
@@ -18,12 +19,12 @@
 {% for group, items in basket %}
 <fieldset class="basket-group"><legend>{{ group }}</legend><div class="basket-list">
 {% for p in items %}
-<label class="basket-item"><span><strong>{{ p.name }}</strong><small>{{ p.unit }}</small>{% if p.uncalibrated %}<small class="local-measure">Local package · not compared until standardized</small>{% endif %}{% if not p.installed %}<small>Catalogue setup required</small>{% endif %}</span>
+<label class="basket-item"><span><strong>{{ p.name }}</strong><small>{{ p.unit }}</small>{% if p.uncalibrated %}<small class="local-measure">Report only · not compared until unit/type is confirmed</small>{% endif %}{% if not p.installed %}<small>One-time catalogue setup required</small>{% endif %}</span>
 <span><span class="basket-currency">NLe</span><input name="quote_{{ p.code }}" type="text" inputmode="text" maxlength="240" value="{{ basket_values.get(p.code,'') }}" placeholder="Price(s)" aria-label="{{ p.name }} — {{ p.unit }} price in NLe" {% if not p.installed %}disabled{% endif %}></span></label>
 {% endfor %}</div></fieldset>
 {% endfor %}
 <label class="check"><input type="checkbox" name="confirm" value="yes" required><span>Actual retail quotations, date, market or station, package and public-sharing permission confirmed.</span></label>
-<button class="primary" type="submit" {% if not ready or not markets %}disabled{% endif %}>Save prices for independent verification</button>
+<button class="primary" type="submit" {% if not ready or not markets %}disabled{% endif %}>Submit prices for independent review</button>
 </form></section>
 <section class="card"><h2>Add a different product or single price</h2><form method="post" class="form-grid">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="mode" value="single">
