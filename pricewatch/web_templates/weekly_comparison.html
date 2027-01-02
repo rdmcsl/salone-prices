@@ -1,5 +1,5 @@
 {% macro change_badge(r) %}<span class="weekly-result {{ r.tone }}">{% if r.higher=="Bo" %}Freetown cheaper{% elif r.higher=="Freetown" %}Bo cheaper{% else %}Same price{% endif %}</span><small class="weekly-gap">{% if r.higher=="Equal" %}NLe 0.00 · 0.00%{% else %}NLe {{ r.delta }} · {{ r.pct }}{% endif %}</small>{% endmacro %}
-<section id="weekly-compare" class="weekly-dashboard" aria-label="Weekly city price comparison">
+<section id="weekly-compare" class="weekly-dashboard" data-week="{{ weekly.start }}" data-period="{{ weekly.start }} to {{ weekly.end }}" aria-label="Weekly city price comparison">
   <header class="weekly-header">
     <div><p class="weekly-kicker">SALONE PRICE WATCH · WEEKLY MARKET INTELLIGENCE</p><h1>Bo vs Freetown</h1><p>Which city is selling higher?</p></div>
     <form class="weekly-select" method="get" action="{{ url_for('watch.home') }}#weekly-compare"><label for="weekly-week">Reporting week</label><select id="weekly-week" name="week">{% for w in weekly.options %}<option value="{{ w.value }}"{% if w.value==weekly.start %} selected{% endif %}>{{ w.label }}</option>{% endfor %}</select><button class="market-button bright" type="submit">View week</button></form>
@@ -18,7 +18,7 @@
     <th scope="row">{{ r.name }}</th>
     <td class="weekly-bo" data-city="Bo">{% if r.bo %}<strong>{{ r.bo }}</strong><small>{{ r.bo_unit }}</small>{% if r.kind=="rice" %}<small>Median: {{ r.comparison.bo }}</small>{% endif %}{% else %}<span class="weekly-no-quote">—</span>{% endif %}</td>
     <td class="weekly-ft" data-city="Freetown">{% if r.ft %}<strong>{{ r.ft }}</strong><small>{{ r.ft_unit }}</small>{% if r.kind=="fuel" %}<small>Median: {{ r.comparison.ft }}</small>{% endif %}{% else %}<span class="weekly-no-quote">—</span>{% endif %}</td>
-    <td class="weekly-meaning">{% if r.kind=="fuel" and r.comparison %}<span class="weekly-result equal">Same median price</span><small>{{ r.comparison.low_station }}: NLe {{ r.comparison.low_price }} (NLe {{ r.comparison.low_gap.delta }} less than BP)</small>
+    <td class="weekly-meaning">{% if r.kind=="fuel" and r.comparison %}<span class="weekly-result equal">Same median price</span><small>{{ r.comparison.low_station }}: NLe {{ r.comparison.low_price }} — Bo costs NLe {{ r.comparison.low_gap.delta }} more ({{ r.comparison.low_gap.pct }})</small>
     {% elif r.kind=="rice" %}<span class="weekly-result possible">Possible: Bo cheaper</span><small>Freetown higher by NLe {{ r.comparison.delta }} ({{ r.comparison.pct }} of Freetown price)</small><small>{{ r.note }}</small>
     {% elif r.bo and r.ft %}<span class="weekly-result pending">Not comparable yet</span><small>{{ r.note }}</small>
     {% else %}<span class="weekly-result awaiting">Awaiting matching quote</span><small>{{ r.note }}</small>{% endif %}</td></tr>{% endfor %}{% endfor %}
